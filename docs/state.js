@@ -1,0 +1,212 @@
+import {
+  computeLeagueHandicap,
+  effectiveHandicap,
+  scoreBestBall,
+  weekEntryStatus,
+  seasonTotal,
+  rankTeams,
+  nineFromCourse,
+  holeParTotal,
+} from "./scoring.js";
+
+export function buildPlayerHandicaps(users, weeks, scores, settings) {
+  const map = {};
+  for (const u of users) {
+    const startingScores = u.startingScores || [];
+    const seed = startingScores
+      .map((r) => (Number.isFinite(Number(r.score)) && Number.isFinite(Number(r.par)) ? Number(r.score) - Number(r.par) : null))
+      .filter((d) => d != null);
+    const league = [];
+    for (const week of weeks) {
+      const sc = scores.find((s) => s.weekId === week.id && s.teamId === u.teamId);
+      if (!sc) continue;
+      const entry = (sc.payload?.players || []).find((p) => p.id === u.id);
+      if (!entry || !Array.isArray(entry.holes) || entry.holes.some((h) => !Number.isFinite(Number(h)))) continue;
+      const gross = entry.holes.reduce((sum, h) => sum + Number(h), 0);
+      league.push(gross - week.par);
+    }
+    const computed = computeLeagueHandicap([...seed, ...league], settings);
+    const value = effectiveHandicap({
+      override: u.handicapOverride,
+      computed,
+      starting: u.startingHandicap,
+    });
+    map[u.id] = {
+      value,
+      computed,
+      starting: u.startingHandicap,
+      override: u.handicapOverride,
+      source: u.handicapOverride != null ? "override" : computed != null ? "league" : u.startingHandicap != null ? "starting" : "zero",
+      differentials: [...seed, ...league],
+      playing: Math.round(value),
+    };
+  }
+  return map;
+}
+
+function scorecardFor(week, team, score, hcps) {
+  const players = team.players || [];
+  const p1 = players[0] || null;
+  const p2 = players[1] || null;
+  const stored = score?.payload?.players || [];
+  const holesOf = (player) => {
+    if (!player) return Array(week.nine.length).fill(null);
+    const row = stored.find((p) => p.id === player.id);
+    return week.nine.map((_, i) => (row?.holes?.[i] != null ? Number(row.holes[i]) : null));
+  };
+  const p1holes = holesOf(p1);
+  const p2holes = holesOf(p2);
+  const p1h = p1 ? hcps[p1.id]?.value ?? 0 : 0;
+  const p2h = p2 ? hcps[p2.id]?.value ?? 0 : 0;
+  const scored = scoreBestBall(
+    week.nine.map((h, i) => ({ par: h.par, si: h.si, p1: p1holes[i], p2: p2holes[i] })),
+    p1h,
+    p2h,
+  );
+  return {
+    weekId: week.id,
+    teamId: team.id,
+    teamName: team.name,
+    players: [p1, p2].filter(Boolean).map((p, idx) => ({
+      id: p.id,
+      name: p.name,
+      handicap: idx === 0 ? p1h : p2h,
+      playing: idx === 0 ? scored.p1Playing : scored.p2Playing,
+      holes: idx === 0 ? p1holes : p2holes,
+    })),
+    result: scored,
+    submittedBy: score?.submittedBy || null,
+    updatedAt: score?.updatedAt || null,
+    missed: !score || !scored.complete,
+  };
+}
+
+export function buildPublicState({ settings, teams, players, courses, weeks, scores, now = new Date() }) {
+  const s = {
+    recentRounds: 5,
+    bestCount: 3,
+    allowancePercent: 100,
+    drops: 3,
+    minWeeksCounted: 1,
+    entryDays: 14,
+    timezone: "America/New_York",
+    leagueName: "Winter Sim League",
+    ...settings,
+  };
+  const weeksView = weeks.map((w) => {
+    const course = courses.find((c) => c.id === w.courseId);
+    const nine = nineFromCourse(course, w.side);
+    return {
+      id: w.id,
+      label: w.label,
+      opensAt: w.opensAt,
+      courseId: w.courseId,
+      courseName: course?.name || "",
+      side: w.side,
+      lockOverride: w.lockOverride ?? null,
+      isExample: Boolean(w.isExample),
+      nine,
+      par: holeParTotal(nine),
+    };
+  });
+  const teamViews = teams.map((t) => ({
+    id: t.id,
+    name: t.name,
+    isExample: Boolean(t.isExample),
+    players: players.filter((p) => p.teamId === t.id).map((p) => ({ id: p.id, name: p.name })),
+  }));
+  const userRows = players.map((p) => ({
+    id: p.id,
+    teamId: p.teamId,
+    startingScores: p.startingScores || [],
+    startingHandicap: p.startingHandicap,
+    handicapOverride: p.handicapOverride,
+  }));
+  const hcps = buildPlayerHandicaps(userRows, weeksView, scores, s);
+  const weekViews = weeksView.map((week) => {
+    const status = weekEntryStatus(week, now, s.entryDays ?? 14);
+    const field = teamViews.map((team) => {
+      const score = scores.find((x) => x.weekId === week.id && x.teamId === team.id);
+      return { ...scorecardFor(week, team, score, hcps), status };
+    });
+    return { ...week, status, field };
+  });
+  const opened = weeksView.filter((w) => new Date(w.opensAt) <= now);
+  const standings = rankTeams(
+    teamViews.map((team) => {
+      const results = opened.map((week) => {
+        const view = weekViews.find((x) => x.id === week.id);
+        const card = view.field.find((c) => c.teamId === team.id);
+        return {
+          weekId: week.id,
+          missed: !card || card.missed,
+          netToPar: card && !card.missed ? card.result.netToPar : null,
+          grossToPar: card && !card.missed ? card.result.grossToPar : null,
+        };
+      });
+      const total = seasonTotal(results, opened.length, s);
+      return {
+        teamId: team.id,
+        name: team.name,
+        players: team.players.map((p) => ({
+          id: p.id,
+          name: p.name,
+          handicap: hcps[p.id]?.value ?? 0,
+          playing: hcps[p.id]?.playing ?? 0,
+        })),
+        isExample: team.isExample,
+        ...total,
+        weekly: results.map((r) => ({
+          weekId: r.weekId,
+          missed: r.missed,
+          netToPar: r.netToPar,
+          grossToPar: r.grossToPar,
+          dropped: total.droppedWeekIds.includes(r.weekId),
+        })),
+      };
+    }),
+  );
+  return {
+    leagueName: s.leagueName || "Winter Sim League",
+    settings: {
+      recentRounds: s.recentRounds,
+      bestCount: s.bestCount,
+      allowancePercent: s.allowancePercent,
+      drops: s.drops,
+      minWeeksCounted: s.minWeeksCounted,
+      entryDays: s.entryDays,
+      timezone: s.timezone,
+    },
+    courses: courses.map((c) => ({
+      id: c.id,
+      name: c.name,
+      holeCount: (c.holes || []).length,
+      holes: c.holes,
+      isExample: Boolean(c.isExample),
+    })),
+    weeks: weekViews,
+    teams: teamViews.map((t) => ({ ...t, seats: t.players.length })),
+    standings,
+    openedWeekCount: opened.length,
+    serverTime: now.toISOString(),
+  };
+}
+
+export function formatToPar(n) {
+  if (n == null || !Number.isFinite(n)) return "—";
+  if (n === 0) return "E";
+  if (n > 0) return `+${n}`;
+  return String(n);
+}
+
+export function formatWhen(iso, tz = "America/New_York") {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: tz,
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(d);
+}

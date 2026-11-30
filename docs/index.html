@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Winter Sim League</title>
+  <meta name="description" content="Two-person best ball winter simulator golf league. Standings, handicaps, and weekly score entry." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Great+Vibes&family=Source+Sans+3:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="frame">
+    <header class="masthead">
+      <div class="masthead-inner">
+        <a class="brand" href="#standings" data-nav="standings">
+          <div class="logo-slot" title="Add docs/logo.png to place a league logo here">
+            <img id="league-logo" src="logo.png" alt="" />
+          </div>
+          <div class="brand-text">
+            <div class="script" id="league-script">Winter Sim</div>
+            <div class="wordmark-sub" id="league-sub">League</div>
+          </div>
+        </a>
+        <nav class="nav" id="main-nav">
+          <a href="#standings" data-nav="standings">Standings</a>
+          <a href="#week" data-nav="week">This week</a>
+          <a href="#how" data-nav="how">How it works</a>
+          <a href="#signin" data-nav="signin" id="nav-session">Sign in</a>
+        </nav>
+      </div>
+    </header>
+    <div id="setup-banner" class="setup-banner hidden"></div>
+    <main id="app"></main>
+    <footer class="foot">
+      <p>Two-person best ball · 9 holes · Season standings drop each team’s three worst weeks.</p>
+    </footer>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

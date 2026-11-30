@@ -1,0 +1,284 @@
+import { buildPublicState, buildPlayerHandicaps } from "./state.js";
+
+export function isConfigured(config) {
+  return Boolean((config.supabaseUrl && config.supabaseAnonKey) || config.apiUrl || locationIsLocalApi());
+}
+
+export function usesSupabase(config) {
+  return Boolean(config.supabaseUrl && config.supabaseAnonKey);
+}
+
+function locationIsLocalApi() {
+  const host = location.hostname;
+  return host === "localhost" || host === "127.0.0.1";
+}
+
+async function rest(base, method, path, body) {
+  const res = await fetch(`${base}${path}`, {
+    method,
+    credentials: "include",
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = { error: text }; }
+  if (!res.ok) throw new Error(data?.error || res.statusText || "Request failed");
+  return data;
+}
+
+function restApi(base) {
+  const api = (method, path, body) => rest(base, method, path, body);
+  return {
+    kind: "rest",
+    getState: () => api("GET", "/api/state"),
+    me: async () => {
+      try { return await api("GET", "/api/me"); }
+      catch (e) { if (/sign in/i.test(e.message)) return { user: null }; throw e; }
+    },
+    signup: (body) => api("POST", "/api/signup", body),
+    login: (body) => api("POST", "/api/login", body),
+    logout: () => api("POST", "/api/logout"),
+    createTeam: (name) => api("POST", "/api/teams", { name }),
+    joinTeam: (code) => api("POST", "/api/teams/join", { code }),
+    saveScores: (weekId, body) => api("POST", `/api/weeks/${weekId}/scores`, body),
+    adminState: () => api("GET", "/api/admin/state"),
+    saveSettings: (body) => api("PUT", "/api/admin/settings", body),
+    createCourse: (body) => api("POST", "/api/admin/courses", body),
+    updateCourse: (id, body) => api("PUT", `/api/admin/courses/${id}`, body),
+    createWeek: (body) => api("POST", "/api/admin/weeks", body),
+    updateWeek: (id, body) => api("PUT", `/api/admin/weeks/${id}`, body),
+    createTeamAdmin: (name) => api("POST", "/api/admin/teams", { name }),
+    deleteTeam: (id) => api("DELETE", `/api/admin/teams/${id}`),
+    resetJoinCode: (id) => api("POST", `/api/admin/teams/${id}/reset-code`),
+    updatePlayer: (id, body) => api("PUT", `/api/admin/players/${id}`, body),
+    resetPassword: (id, password) => api("POST", `/api/admin/players/${id}/reset-password`, { password }),
+    deleteScore: (weekId, teamId) => api("DELETE", `/api/admin/weeks/${weekId}/scores/${teamId}`),
+    removeExampleData: () => api("POST", "/api/admin/example-data/remove"),
+  };
+}
+
+function settingsFromRows(rows) {
+  const s = {};
+  for (const r of rows || []) s[r.key] = r.value;
+  return s;
+}
+
+function supabaseApi(config) {
+  const sb = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey, {
+    auth: { persistSession: true, autoRefreshToken: true },
+  });
+
+  async function loadState() {
+    const [settingsRes, teamsRes, profilesRes, coursesRes, weeksRes, scoresRes] = await Promise.all([
+      sb.from("settings").select("*"),
+      sb.from("public_teams").select("*"),
+      sb.from("public_profiles").select("*"),
+      sb.from("courses").select("*"),
+      sb.from("weeks").select("*"),
+      sb.from("scores").select("*"),
+    ]);
+    for (const r of [settingsRes, teamsRes, profilesRes, coursesRes, weeksRes, scoresRes]) {
+      if (r.error) throw new Error(r.error.message);
+    }
+    return buildPublicState({
+      settings: settingsFromRows(settingsRes.data),
+      teams: (teamsRes.data || []).map((t) => ({ id: t.id, name: t.name, isExample: t.is_example })),
+      players: (profilesRes.data || []).map(mapProfile),
+      courses: (coursesRes.data || []).map((c) => ({ id: c.id, name: c.name, holes: c.holes, isExample: c.is_example })),
+      weeks: (weeksRes.data || []).map((w) => ({
+        id: w.id,
+        label: w.label,
+        opensAt: w.opens_at,
+        courseId: w.course_id,
+        side: w.side,
+        lockOverride: w.lock_override,
+        isExample: w.is_example,
+      })),
+      scores: (scoresRes.data || []).map((s) => ({
+        id: s.id,
+        weekId: s.week_id,
+        teamId: s.team_id,
+        payload: s.payload,
+        submittedBy: s.submitted_by,
+        updatedAt: s.updated_at,
+      })),
+    });
+  }
+
+  function mapProfile(p) {
+    return {
+      id: p.id,
+      email: p.email,
+      name: p.name,
+      role: p.role,
+      teamId: p.team_id,
+      startingHandicap: p.starting_handicap,
+      startingScores: p.starting_scores || [],
+      handicapOverride: p.handicap_override,
+      isExample: Boolean(p.is_example),
+    };
+  }
+
+  async function currentUser() {
+    const { data: sessionData } = await sb.auth.getSession();
+    const session = sessionData?.session;
+    if (!session) return { user: null };
+    const { data: profile, error } = await sb.from("profiles").select("*").eq("id", session.user.id).single();
+    if (error) throw new Error(error.message);
+    let team = null;
+    if (profile.team_id) {
+      const { data: t } = await sb.from("teams").select("*").eq("id", profile.team_id).single();
+      const { data: mates } = await sb.from("public_profiles").select("id,name,team_id").eq("team_id", profile.team_id);
+      if (t) team = { id: t.id, name: t.name, joinCode: t.join_code, players: (mates || []).map((m) => ({ id: m.id, name: m.name })) };
+    }
+    const state = await loadState();
+    const hcp = (state.standings.find((s) => s.players.some((p) => p.id === profile.id))
+      ?.players.find((p) => p.id === profile.id));
+    // Rebuild personal handicap from state helpers
+    const settings = state.settings;
+    const players = []; // filled below via admin-less public data
+    return {
+      user: {
+        id: profile.id,
+        email: profile.email,
+        name: profile.name,
+        role: profile.role,
+        teamId: profile.team_id,
+        team,
+        startingHandicap: profile.starting_handicap,
+        startingScores: profile.starting_scores || [],
+        handicapOverride: profile.handicap_override,
+        handicap: hcp ? { value: hcp.handicap, playing: hcp.playing } : null,
+      },
+    };
+  }
+
+  return {
+    kind: "supabase",
+    getState: loadState,
+    me: currentUser,
+    async signup(body) {
+      const { data, error } = await sb.auth.signUp({
+        email: body.email,
+        password: body.password,
+        options: {
+          data: {
+            name: body.name,
+            starting_handicap: body.startingHandicap ?? null,
+            starting_scores: body.startingScores || [],
+          },
+        },
+      });
+      if (error) throw new Error(error.message);
+      if (!data.session) {
+        throw new Error("Account created. If email confirmation is on, check your inbox, then sign in. The commissioner can turn confirmation off in Supabase Auth settings.");
+      }
+      const { error: fnErr } = await sb.rpc("complete_signup", {
+        team_name: body.teamName || null,
+        join_code: body.joinCode || null,
+        starting_handicap: body.startingHandicap === "" || body.startingHandicap == null ? null : Number(body.startingHandicap),
+        starting_scores: body.startingScores || [],
+        display_name: body.name,
+      });
+      if (fnErr) throw new Error(fnErr.message);
+      return currentUser();
+    },
+    async login(body) {
+      const { error } = await sb.auth.signInWithPassword({ email: body.email, password: body.password });
+      if (error) throw new Error(error.message);
+      return currentUser();
+    },
+    async logout() {
+      await sb.auth.signOut();
+      return { ok: true };
+    },
+    async createTeam(name) {
+      const { error } = await sb.rpc("complete_signup", { team_name: name, join_code: null, starting_handicap: null, starting_scores: [], display_name: null });
+      if (error) throw new Error(error.message);
+      return currentUser();
+    },
+    async joinTeam(code) {
+      const { error } = await sb.rpc("complete_signup", { team_name: null, join_code: code, starting_handicap: null, starting_scores: [], display_name: null });
+      if (error) throw new Error(error.message);
+      return currentUser();
+    },
+    async saveScores(weekId, body) {
+      const { error } = await sb.rpc("save_team_score", { week: weekId, team: body.teamId || null, card: body });
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    },
+    async adminState() {
+      const { data, error } = await sb.rpc("admin_state");
+      if (error) throw new Error(error.message);
+      return data;
+    },
+    async saveSettings(body) {
+      const { error } = await sb.rpc("admin_save_settings", { patch: body });
+      if (error) throw new Error(error.message);
+      return { settings: body };
+    },
+    async createCourse(body) {
+      const { data, error } = await sb.rpc("admin_upsert_course", { course_id: null, course_name: body.name, course_holes: body.holes });
+      if (error) throw new Error(error.message);
+      return { course: data };
+    },
+    async updateCourse(id, body) {
+      const { data, error } = await sb.rpc("admin_upsert_course", { course_id: id, course_name: body.name, course_holes: body.holes });
+      if (error) throw new Error(error.message);
+      return { course: data };
+    },
+    async createWeek(body) {
+      const { data, error } = await sb.rpc("admin_upsert_week", { week_id: null, week: body });
+      if (error) throw new Error(error.message);
+      return { week: data };
+    },
+    async updateWeek(id, body) {
+      const { data, error } = await sb.rpc("admin_upsert_week", { week_id: id, week: body });
+      if (error) throw new Error(error.message);
+      return { week: data };
+    },
+    async createTeamAdmin(name) {
+      const { data, error } = await sb.rpc("admin_create_team", { team_name: name });
+      if (error) throw new Error(error.message);
+      return { team: data };
+    },
+    async deleteTeam(id) {
+      const { error } = await sb.rpc("admin_delete_team", { team: id });
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    },
+    async resetJoinCode(id) {
+      const { data, error } = await sb.rpc("admin_reset_join_code", { team: id });
+      if (error) throw new Error(error.message);
+      return { joinCode: data, team: { join_code: data } };
+    },
+    async updatePlayer(id, body) {
+      const { error } = await sb.rpc("admin_update_player", { player: id, patch: body });
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    },
+    async resetPassword(id, password) {
+      const { error } = await sb.rpc("admin_mark_password_reset", { player: id, note: "Use Supabase Auth to send a recovery email, or set a temporary password in the Auth dashboard." });
+      if (error) throw new Error(error.message);
+      throw new Error("On the hosted app, reset a player password from the Supabase Auth dashboard (Users → user → Reset password) or send them a recovery email. This request was recorded.");
+    },
+    async deleteScore(weekId, teamId) {
+      const { error } = await sb.rpc("admin_delete_score", { week: weekId, team: teamId });
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    },
+    async removeExampleData() {
+      const { error } = await sb.rpc("admin_remove_example_data");
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    },
+  };
+}
+
+export function createApi(config) {
+  if (usesSupabase(config)) return supabaseApi(config);
+  return restApi(config.apiUrl || "");
+}
+
+export { buildPlayerHandicaps };

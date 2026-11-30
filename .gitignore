@@ -1,0 +1,10 @@
+node_modules/
+data/
+secrets/
+*.db
+*.db-wal
+*.db-shm
+.env
+.wrangler/
+docs/logo.png
+docs/config.local.js
