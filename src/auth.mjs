@@ -108,3 +108,15 @@ export function rateLimitLogin(key, limit = 12, windowMs = 15 * 60 * 1000) {
   loginAttempts.set(key, row);
   return row.n <= limit;
 }
+
+export function normalizeUsername(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+export function isUsername(value) {
+  return /^[a-zA-Z][a-zA-Z0-9_-]{2,23}$/.test(String(value || "").trim());
+}
+
+export function usernameEmail(username) {
+  return `${normalizeUsername(username)}@users.invalid`;
+}

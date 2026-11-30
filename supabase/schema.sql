@@ -19,14 +19,19 @@ create table if not exists public.teams (
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text unique,
+  username text unique,
   name text not null,
   role text not null default 'player' check (role in ('player', 'commissioner')),
   team_id uuid references public.teams(id) on delete set null,
   starting_handicap numeric,
   starting_scores jsonb,
   handicap_override numeric,
+  must_reset boolean not null default false,
   is_example boolean not null default false,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint profiles_username_format check (
+    username is null or username ~ '^[a-z][a-z0-9_-]{2,23}$'
+  )
 );
 
 create table if not exists public.courses (
@@ -71,7 +76,7 @@ on conflict (key) do nothing;
 
 create or replace view public.public_profiles
 with (security_invoker = false) as
-  select id, name, role, team_id, starting_handicap, starting_scores, handicap_override, is_example
+  select id, username, name, role, team_id, starting_handicap, starting_scores, handicap_override, is_example
   from public.profiles;
 
 create or replace view public.public_teams
@@ -137,10 +142,11 @@ security definer
 set search_path = public
 as $$
 begin
-  insert into public.profiles (id, email, name, role, starting_handicap, starting_scores)
+  insert into public.profiles (id, email, username, name, role, starting_handicap, starting_scores)
   values (
     new.id,
     lower(new.email),
+    lower(coalesce(nullif(new.raw_user_meta_data->>'username', ''), split_part(new.email, '@', 1))),
     coalesce(new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)),
     'player',
     nullif(new.raw_user_meta_data->>'starting_handicap', '')::numeric,
@@ -273,9 +279,9 @@ begin
                     from public.profiles p where p.team_id = t.id)
       ) order by t.name), '[]'::jsonb) from public.teams t),
     'players', (select coalesce(jsonb_agg(jsonb_build_object(
-        'id', p.id, 'email', p.email, 'name', p.name, 'role', p.role, 'teamId', p.team_id,
+        'id', p.id, 'username', p.username, 'email', p.email, 'name', p.name, 'role', p.role, 'teamId', p.team_id,
         'startingHandicap', p.starting_handicap, 'startingScores', p.starting_scores,
-        'handicapOverride', p.handicap_override, 'isExample', p.is_example
+        'handicapOverride', p.handicap_override, 'mustReset', p.must_reset, 'isExample', p.is_example
       ) order by p.name), '[]'::jsonb) from public.profiles p),
     'courses', (select coalesce(jsonb_agg(to_jsonb(c) order by c.name), '[]'::jsonb) from public.courses c),
     'weeks', (select coalesce(jsonb_agg(to_jsonb(w) || jsonb_build_object(
@@ -459,7 +465,7 @@ begin
 end;
 $$;
 
-create or replace function public.admin_mark_password_reset(player uuid, note text)
+create or replace function public.admin_mark_password_reset(player uuid)
 returns void
 language plpgsql
 security definer
@@ -467,8 +473,52 @@ set search_path = public
 as $$
 begin
   if not public.is_commissioner() then raise exception 'Commissioner access required.'; end if;
-  -- Intentionally a no-op marker: recovery emails are sent from the Supabase Auth dashboard.
-  perform 1 from public.profiles where id = player;
+  update public.profiles set must_reset = true where id = player;
+  if not found then
+    raise exception 'Player not found.';
+  end if;
+end;
+$$;
+
+create or replace function public.password_reset_pending(p_username text)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  return exists (
+    select 1 from public.profiles
+    where username = lower(trim(p_username)) and must_reset = true
+  );
+end;
+$$;
+
+create or replace function public.complete_password_reset(p_username text, p_password text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  pid uuid;
+begin
+  if p_password is null or length(p_password) < 8 then
+    raise exception 'Password must be at least 8 characters.';
+  end if;
+  select id into pid
+    from public.profiles
+    where username = lower(trim(p_username)) and must_reset = true;
+  if pid is null then
+    raise exception 'No password reset is pending for that username.';
+  end if;
+  update auth.users
+    set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf')),
+        updated_at = now()
+    where id = pid;
+  delete from auth.sessions where user_id = pid;
+  update public.profiles set must_reset = false where id = pid;
 end;
 $$;
 
@@ -525,4 +575,6 @@ grant execute on function public.admin_reset_join_code(uuid) to authenticated;
 grant execute on function public.admin_update_player(uuid, jsonb) to authenticated;
 grant execute on function public.admin_delete_score(uuid, uuid) to authenticated;
 grant execute on function public.admin_remove_example_data() to authenticated;
-grant execute on function public.admin_mark_password_reset(uuid, text) to authenticated;
+grant execute on function public.admin_mark_password_reset(uuid) to authenticated;
+grant execute on function public.password_reset_pending(text) to anon, authenticated;
+grant execute on function public.complete_password_reset(text, text) to anon, authenticated;

@@ -19,10 +19,10 @@ function defaultNine() {
 
 export async function ensureCommissioner(db, secretsDir) {
   const existing = db.prepare("SELECT * FROM users WHERE role = 'commissioner' AND is_example = 0").get();
-  if (existing) return { created: false, email: existing.email, file: null };
+  if (existing) return { created: false, username: existing.username, file: null };
   fs.mkdirSync(secretsDir, { recursive: true });
   const file = path.join(secretsDir, "commissioner-login.txt");
-  const email = "commissioner@wintersim.league";
+  const username = "commissioner";
   let password;
   if (fs.existsSync(file)) {
     const text = fs.readFileSync(file, "utf8");
@@ -30,7 +30,8 @@ export async function ensureCommissioner(db, secretsDir) {
   }
   if (!password) password = randomPassword(10);
   const user = createUser(db, {
-    email,
+    username,
+    email: null,
     password_hash: await hashSecret(password),
     name: "Commissioner",
     role: "commissioner",
@@ -40,7 +41,7 @@ export async function ensureCommissioner(db, secretsDir) {
     "# Commissioner login for Winter Sim League",
     "# Keep this file private. Do not commit it or share it in chat.",
     "# Change this password after first sign-in from the Admin page.",
-    `email: ${email}`,
+    `username: ${username}`,
     `password: ${password}`,
     `user_id: ${user.id}`,
     "",
@@ -49,7 +50,7 @@ export async function ensureCommissioner(db, secretsDir) {
   try {
     fs.chmodSync(file, 0o600);
   } catch {}
-  return { created: true, email, file };
+  return { created: true, username, file };
 }
 
 export async function seedExampleData(db, { force = false } = {}) {
@@ -69,17 +70,18 @@ export async function seedExampleData(db, { force = false } = {}) {
   });
 
   const roster = [
-    { team: "Example: Fairway Friends", a: ["Alex Rivera", "alex.example@example.invalid", 7], b: ["Blair Chen", "blair.example@example.invalid", 11] },
-    { team: "Example: Pin Seekers", a: ["Casey Brooks", "casey.example@example.invalid", 4], b: ["Drew Patel", "drew.example@example.invalid", 9] },
-    { team: "Example: Mulligan & Co.", a: ["Emery Walsh", "emery.example@example.invalid", 14], b: ["Fin Jones", "fin.example@example.invalid", 8] },
+    { team: "Example: Fairway Friends", a: ["Alex Rivera", "alex", 7], b: ["Blair Chen", "blair", 11] },
+    { team: "Example: Pin Seekers", a: ["Casey Brooks", "casey", 4], b: ["Drew Patel", "drew", 9] },
+    { team: "Example: Mulligan & Co.", a: ["Emery Walsh", "emery", 14], b: ["Fin Jones", "fin", 8] },
   ];
 
   const teams = [];
   for (const row of roster) {
     const team = createTeam(db, { name: row.team, isExample: true });
-    for (const [name, email, hcp] of [row.a, row.b]) {
+    for (const [name, username, hcp] of [row.a, row.b]) {
       const user = createUser(db, {
-        email,
+        username,
+        email: null,
         password_hash: hash,
         name,
         role: "player",

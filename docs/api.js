@@ -1,5 +1,9 @@
 import { buildPublicState, buildPlayerHandicaps } from "./state.js";
 
+export function usernameEmail(username) {
+  return `${String(username || "").trim().toLowerCase()}@users.invalid`;
+}
+
 export function isConfigured(config) {
   return Boolean((config.supabaseUrl && config.supabaseAnonKey) || config.apiUrl || locationIsLocalApi());
 }
@@ -38,6 +42,8 @@ function restApi(base) {
     },
     signup: (body) => api("POST", "/api/signup", body),
     login: (body) => api("POST", "/api/login", body),
+    resetPending: (username) => api("GET", `/api/reset-pending?username=${encodeURIComponent(username)}`),
+    completePasswordReset: (body) => api("POST", "/api/password-reset", body),
     logout: () => api("POST", "/api/logout"),
     createTeam: (name) => api("POST", "/api/teams", { name }),
     joinTeam: (code) => api("POST", "/api/teams/join", { code }),
@@ -52,7 +58,7 @@ function restApi(base) {
     deleteTeam: (id) => api("DELETE", `/api/admin/teams/${id}`),
     resetJoinCode: (id) => api("POST", `/api/admin/teams/${id}/reset-code`),
     updatePlayer: (id, body) => api("PUT", `/api/admin/players/${id}`, body),
-    resetPassword: (id, password) => api("POST", `/api/admin/players/${id}/reset-password`, { password }),
+    resetPassword: (id) => api("POST", `/api/admin/players/${id}/reset-password`, {}),
     deleteScore: (weekId, teamId) => api("DELETE", `/api/admin/weeks/${weekId}/scores/${teamId}`),
     removeExampleData: () => api("POST", "/api/admin/example-data/remove"),
   };
@@ -110,6 +116,8 @@ function supabaseApi(config) {
     return {
       id: p.id,
       email: p.email,
+      username: p.username,
+      mustReset: Boolean(p.must_reset ?? p.mustReset),
       name: p.name,
       role: p.role,
       teamId: p.team_id,
@@ -142,6 +150,8 @@ function supabaseApi(config) {
       user: {
         id: profile.id,
         email: profile.email,
+        username: profile.username,
+        mustReset: Boolean(profile.must_reset),
         name: profile.name,
         role: profile.role,
         teamId: profile.team_id,
@@ -159,12 +169,14 @@ function supabaseApi(config) {
     getState: loadState,
     me: currentUser,
     async signup(body) {
+      const username = String(body.username || "").trim().toLowerCase();
       const { data, error } = await sb.auth.signUp({
-        email: body.email,
+        email: usernameEmail(username),
         password: body.password,
         options: {
           data: {
             name: body.name,
+            username,
             starting_handicap: body.startingHandicap ?? null,
             starting_scores: body.startingScores || [],
           },
@@ -172,7 +184,7 @@ function supabaseApi(config) {
       });
       if (error) throw new Error(error.message);
       if (!data.session) {
-        throw new Error("Account created. If email confirmation is on, check your inbox, then sign in. The commissioner can turn confirmation off in Supabase Auth settings.");
+        throw new Error("Account created, but sign-in did not finish. Ask the commissioner to turn off Confirm email in Supabase Authentication → Providers → Email.");
       }
       const { error: fnErr } = await sb.rpc("complete_signup", {
         team_name: body.teamName || null,
@@ -185,8 +197,24 @@ function supabaseApi(config) {
       return currentUser();
     },
     async login(body) {
-      const { error } = await sb.auth.signInWithPassword({ email: body.email, password: body.password });
+      const username = String(body.username || "").trim().toLowerCase();
+      const pending = await this.resetPending(username);
+      if (pending.mustReset) return { mustReset: true, username };
+      const { error } = await sb.auth.signInWithPassword({ email: usernameEmail(username), password: body.password });
+      if (error) throw new Error("Username or password is incorrect.");
+      return currentUser();
+    },
+    async resetPending(username) {
+      const { data, error } = await sb.rpc("password_reset_pending", { p_username: String(username || "").trim().toLowerCase() });
       if (error) throw new Error(error.message);
+      return { mustReset: Boolean(data) };
+    },
+    async completePasswordReset(body) {
+      const username = String(body.username || "").trim().toLowerCase();
+      const { error } = await sb.rpc("complete_password_reset", { p_username: username, p_password: body.password });
+      if (error) throw new Error(error.message);
+      const signed = await sb.auth.signInWithPassword({ email: usernameEmail(username), password: body.password });
+      if (signed.error) throw new Error(signed.error.message);
       return currentUser();
     },
     async logout() {
@@ -258,10 +286,10 @@ function supabaseApi(config) {
       if (error) throw new Error(error.message);
       return { ok: true };
     },
-    async resetPassword(id, password) {
-      const { error } = await sb.rpc("admin_mark_password_reset", { player: id, note: "Use Supabase Auth to send a recovery email, or set a temporary password in the Auth dashboard." });
+    async resetPassword(id) {
+      const { error } = await sb.rpc("admin_mark_password_reset", { player: id });
       if (error) throw new Error(error.message);
-      throw new Error("On the hosted app, reset a player password from the Supabase Auth dashboard (Users → user → Reset password) or send them a recovery email. This request was recorded.");
+      return { ok: true, mustReset: true };
     },
     async deleteScore(weekId, teamId) {
       const { error } = await sb.rpc("admin_delete_score", { week: weekId, team: teamId });

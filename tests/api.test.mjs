@@ -82,7 +82,7 @@ describe("local API", () => {
   it("lets a player sign up, create a team, and refuses scores when locked", async () => {
     const signup = await req("POST", "/api/signup", {
       name: "Test Player",
-      email: "test.player@example.com",
+      username: "testplayer",
       password: "password123",
       teamName: "Test Birds",
       startingHandicap: 6,
@@ -93,7 +93,7 @@ describe("local API", () => {
 
     const partner = await req("POST", "/api/signup", {
       name: "Partner Bird",
-      email: "partner.bird@example.com",
+      username: "partnerbird",
       password: "password123",
       joinCode: signup.data.user.team.joinCode,
     }, { auth: false });
@@ -101,7 +101,7 @@ describe("local API", () => {
 
     // Sign back in as first player (partner signup overwrote cookie).
     const login = await req("POST", "/api/login", {
-      email: "test.player@example.com",
+      username: "testplayer",
       password: "password123",
     }, { auth: false });
     assert.equal(login.status, 200);
@@ -118,9 +118,9 @@ describe("local API", () => {
 
   it("signs in the commissioner and allows admin settings", async () => {
     const file = fs.readFileSync(path.join(tmp, "secrets", "commissioner-login.txt"), "utf8");
-    const email = file.match(/^email:\s*(.+)$/m)[1].trim();
+    const username = file.match(/^username:\s*(.+)$/m)[1].trim();
     const password = file.match(/^password:\s*(.+)$/m)[1].trim();
-    const login = await req("POST", "/api/login", { email, password }, { auth: false });
+    const login = await req("POST", "/api/login", { username, password }, { auth: false });
     assert.equal(login.status, 200, login.data?.error);
     assert.equal(login.data.user.role, "commissioner");
     const admin = await req("GET", "/api/admin/state");
@@ -134,7 +134,7 @@ describe("local API", () => {
 
   it("posts a best-ball card on an open week and updates standings", async () => {
     const login = await req("POST", "/api/login", {
-      email: "emery.example@example.invalid",
+      username: "emery",
       password: "example-only",
     }, { auth: false });
     assert.equal(login.status, 200, login.data?.error);
@@ -156,13 +156,40 @@ describe("local API", () => {
     assert.ok(Number.isFinite(row.netToPar));
   });
 
-  it("rejects a bad login without leaking whether the email exists", async () => {
+  it("rejects a bad login without leaking whether the username exists", async () => {
     jar.cookie = "";
     const res = await req("POST", "/api/login", {
-      email: "nobody@example.com",
+      username: "nobody",
       password: "nope-nope-nope",
     }, { auth: false });
     assert.equal(res.status, 401);
     assert.match(res.data.error, /incorrect/i);
+  });
+
+  it("lets a flagged player set a new password on the next sign-in", async () => {
+    const file = fs.readFileSync(path.join(tmp, "secrets", "commissioner-login.txt"), "utf8");
+    const adminUser = file.match(/^username:\s*(.+)$/m)[1].trim();
+    const adminPass = file.match(/^password:\s*(.+)$/m)[1].trim();
+    const admin = await req("POST", "/api/login", { username: adminUser, password: adminPass }, { auth: false });
+    assert.equal(admin.status, 200, admin.data?.error);
+    const players = (await req("GET", "/api/admin/state")).data.players;
+    const casey = players.find((p) => p.username === "casey");
+    assert.ok(casey);
+    const flagged = await req("POST", `/api/admin/players/${casey.id}/reset-password`, {});
+    assert.equal(flagged.status, 200, flagged.data?.error);
+    jar.cookie = "";
+    const pending = await req("GET", "/api/reset-pending?username=casey", null, { auth: false });
+    assert.equal(pending.data.mustReset, true);
+    const login = await req("POST", "/api/login", { username: "casey", password: "example-only" }, { auth: false });
+    assert.equal(login.status, 200);
+    assert.equal(login.data.mustReset, true);
+    const reset = await req("POST", "/api/password-reset", { username: "casey", password: "newpass123" }, { auth: false });
+    assert.equal(reset.status, 200, reset.data?.error);
+    assert.equal(reset.data.user.username, "casey");
+    jar.cookie = "";
+    const again = await req("POST", "/api/login", { username: "casey", password: "newpass123" }, { auth: false });
+    assert.equal(again.status, 200, again.data?.error);
+    assert.equal(again.data.user.username, "casey");
+    assert.ok(!again.data.mustReset);
   });
 });

@@ -376,7 +376,7 @@ function renderHow() {
     </div>
     <div class="panel how-block">
       <h2>Sign-in</h2>
-      <p>Anyone can view standings with the link. To enter or edit your team’s scores, sign in with any email address and a password. Each player belongs to a two-person team — create a team and share the join code with your partner, or enter their code when you sign up.</p>
+      <p>Anyone can view standings with the link. To enter or edit your team’s scores, sign in with a username and password. Each player belongs to a two-person team — create a team and share the join code with your partner, or enter their code when you sign up. If you forget your password, the commissioner can flag your account so the next sign-in lets you choose a new one.</p>
     </div>
   `;
 }
@@ -386,12 +386,12 @@ function renderAuth(mode) {
   app.innerHTML = `
     <p class="kicker">${signup ? "Join the league" : "Welcome back"}</p>
     <h1>${signup ? "Sign up" : "Sign in"}</h1>
-    <p class="lede">${signup ? "Use any email address. Create a two-person team or join your partner with their join code." : "Sign in to enter scores for your team. Standings stay public."}</p>
+    <p class="lede">${signup ? "Pick a username and password. Create a two-person team or join your partner with their join code." : "Sign in with your username to enter scores for your team. Standings stay public."}</p>
     ${alerts()}
     <div class="panel">
       <div class="grid-2">
         ${signup ? `<div class="field"><label>Name</label><input id="f-name" autocomplete="name" /></div>` : ""}
-        <div class="field"><label>Email</label><input id="f-email" type="text" autocomplete="email" /></div>
+        <div class="field"><label>Username</label><input id="f-username" type="text" autocomplete="username" /></div>
         <div class="field"><label>Password</label><input id="f-password" type="password" autocomplete="${signup ? "new-password" : "current-password"}" /></div>
       </div>
       ${signup ? `
@@ -421,8 +421,8 @@ function renderAuth(mode) {
 
 async function submitAuth(signup) {
   try {
-    const email = document.getElementById("f-email").value.trim();
-    const password = document.getElementById("f-password").value;
+    const username = document.getElementById("f-username").value.trim();
+    const password = document.getElementById("f-password")?.value || "";
     if (signup) {
       const startingScores = [];
       document.querySelectorAll("[data-score]").forEach((inp) => {
@@ -434,7 +434,7 @@ async function submitAuth(signup) {
       const hcp = document.getElementById("f-hcp").value.trim();
       await api.signup({
         name: document.getElementById("f-name").value.trim(),
-        email,
+        username,
         password,
         teamName: document.getElementById("f-team").value.trim(),
         joinCode: document.getElementById("f-code").value.trim(),
@@ -443,7 +443,22 @@ async function submitAuth(signup) {
       });
       flash("ok", "Welcome to the league.");
     } else {
-      await api.login({ email, password });
+      const pending = await api.resetPending(username);
+      if (pending.mustReset) {
+        state.resetUsername = username;
+        state.view = "reset";
+        renderReset();
+        setNav();
+        return;
+      }
+      const result = await api.login({ username, password });
+      if (result.mustReset) {
+        state.resetUsername = username;
+        state.view = "reset";
+        renderReset();
+        setNav();
+        return;
+      }
       flash("ok", "Signed in.");
     }
     await refresh();
@@ -454,6 +469,47 @@ async function submitAuth(signup) {
   }
 }
 
+function renderReset() {
+  const username = state.resetUsername || "";
+  app.innerHTML = `
+    <p class="kicker">Password reset</p>
+    <h1>Set a new password</h1>
+    <p class="lede">The commissioner flagged <strong>${esc(username)}</strong> for a reset. Choose a new password of at least 8 characters.</p>
+    ${alerts()}
+    <div class="panel">
+      <div class="grid-2">
+        <div class="field"><label>New password</label><input id="f-new-password" type="password" autocomplete="new-password" /></div>
+        <div class="field"><label>Confirm password</label><input id="f-new-password-2" type="password" autocomplete="new-password" /></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="save-new-password">Save password and sign in</button>
+        <button class="btn secondary" id="cancel-reset">Back to sign in</button>
+      </div>
+    </div>
+  `;
+  document.getElementById("cancel-reset").onclick = () => { state.resetUsername = ""; go("signin"); };
+  const save = async () => {
+    const a = document.getElementById("f-new-password").value;
+    const b = document.getElementById("f-new-password-2").value;
+    if (a.length < 8) { flash("error", "Password must be at least 8 characters."); renderReset(); return; }
+    if (a !== b) { flash("error", "Those passwords do not match."); renderReset(); return; }
+    try {
+      await api.completePasswordReset({ username, password: a });
+      flash("ok", "Password updated. You are signed in.");
+      state.resetUsername = "";
+      await refresh();
+      go(state.user?.role === "commissioner" ? "admin" : "account");
+    } catch (err) {
+      flash("error", err.message);
+      renderReset();
+    }
+  };
+  document.getElementById("save-new-password").onclick = save;
+  app.querySelectorAll("input").forEach((inp) => {
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
+  });
+}
+
 function renderAccount() {
   const u = state.user;
   if (!u) { renderAuth("signin"); return; }
@@ -461,7 +517,7 @@ function renderAccount() {
   app.innerHTML = `
     <p class="kicker">Your account</p>
     <h1>${esc(u.name)}</h1>
-    <p class="lede">${esc(u.email)}${u.role === "commissioner" ? " · Commissioner" : ""}</p>
+    <p class="lede">@${esc(u.username || u.email || "")}${u.role === "commissioner" ? " · Commissioner" : ""}</p>
     ${alerts()}
     <div class="panel">
       <h2>Handicap</h2>
@@ -640,12 +696,12 @@ function adminBody(tab, a) {
   if (tab === "players") {
     return `
       <div class="table-wrap"><table class="sheet">
-        <thead><tr><th>Name</th><th>Email</th><th>Team</th><th>Hcp</th><th>Override</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Username</th><th>Team</th><th>Hcp</th><th>Override</th><th></th></tr></thead>
         <tbody>
           ${(a.players || []).map((p) => `
             <tr>
               <td>${esc(p.name)} ${p.role === "commissioner" ? `<span class="pill">Admin</span>` : ""} ${p.isExample ? `<span class="pill">Example</span>` : ""}</td>
-              <td>${esc(p.email)}</td>
+              <td>@${esc(p.username || "")}${p.mustReset ? ' <span class="pill">Reset pending</span>' : ""}</td>
               <td>
                 <select data-team-of="${p.id}">
                   <option value="">—</option>
@@ -757,9 +813,8 @@ function bindAdmin(tab, a) {
   });
   app.querySelectorAll("[data-reset-pw]").forEach((b) => {
     b.onclick = async () => {
-      const password = prompt("New temporary password (at least 8 characters):");
-      if (!password) return;
-      try { await api.resetPassword(b.dataset.resetPw, password); flash("ok", "Password reset."); render(); }
+      if (!confirm("Flag this player so their next sign-in lets them set a new password? Anyone who knows the username can set it until they do.")) return;
+      try { await api.resetPassword(b.dataset.resetPw); flash("ok", "Reset flagged. They can choose a new password the next time they sign in."); await refresh(); render(); }
       catch (e) { flash("error", e.message); render(); }
     };
   });
@@ -777,6 +832,7 @@ function render() {
   if (state.view === "how") return renderHow();
   if (state.view === "signin") return renderAuth("signin");
   if (state.view === "signup") return renderAuth("signup");
+  if (state.view === "reset") return renderReset();
   if (state.view === "account") return renderAccount();
   if (state.view === "admin") return renderAdmin();
   return renderStandings();

@@ -38,7 +38,8 @@ function migrate(db) {
     );
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
-      email TEXT NOT NULL UNIQUE,
+      email TEXT UNIQUE,
+      username TEXT UNIQUE,
       password_hash TEXT NOT NULL,
       name TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'player',
@@ -46,6 +47,7 @@ function migrate(db) {
       starting_handicap REAL,
       starting_scores TEXT,
       handicap_override REAL,
+      must_reset INTEGER NOT NULL DEFAULT 0,
       is_example INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
@@ -75,6 +77,15 @@ function migrate(db) {
       updated_at TEXT NOT NULL,
       UNIQUE(week_id, team_id)
     );
+  `);
+  const cols = db.prepare("PRAGMA table_info(users)").all().map((c) => c.name);
+  if (!cols.includes("username")) db.exec("ALTER TABLE users ADD COLUMN username TEXT;");
+  if (!cols.includes("must_reset")) db.exec("ALTER TABLE users ADD COLUMN must_reset INTEGER NOT NULL DEFAULT 0;");
+  db.exec(`
+    UPDATE users
+      SET username = lower(substr(email, 1, instr(email, '@') - 1))
+      WHERE (username IS NULL OR username = '') AND email IS NOT NULL AND instr(email, '@') > 1;
+    CREATE UNIQUE INDEX IF NOT EXISTS users_username_uq ON users(username);
   `);
 }
 
@@ -121,7 +132,9 @@ export function userPublic(u) {
   return {
     id: u.id,
     email: u.email,
+    username: u.username,
     name: u.name,
+    mustReset: Boolean(u.must_reset),
     role: u.role,
     teamId: u.team_id,
     startingHandicap: u.starting_handicap,
@@ -133,6 +146,10 @@ export function userPublic(u) {
 
 export function getUserByEmail(db, email) {
   return db.prepare("SELECT * FROM users WHERE email = ?").get(email) || null;
+}
+
+export function getUserByUsername(db, username) {
+  return db.prepare("SELECT * FROM users WHERE lower(username) = lower(?)").get(username) || null;
 }
 
 export function getUserById(db, id) {
@@ -160,7 +177,8 @@ export function createTeam(db, { name, isExample = false }) {
 export function createUser(db, fields) {
   const row = {
     id: fields.id || newId(),
-    email: fields.email,
+    email: fields.email || null,
+    username: fields.username,
     password_hash: fields.password_hash,
     name: fields.name,
     role: fields.role || "player",
@@ -168,11 +186,12 @@ export function createUser(db, fields) {
     starting_handicap: fields.starting_handicap ?? null,
     starting_scores: fields.starting_scores ? JSON.stringify(fields.starting_scores) : null,
     handicap_override: fields.handicap_override ?? null,
+    must_reset: fields.must_reset ? 1 : 0,
     is_example: fields.is_example ? 1 : 0,
     created_at: nowIso(),
   };
-  db.prepare(`INSERT INTO users(id, email, password_hash, name, role, team_id, starting_handicap, starting_scores, handicap_override, is_example, created_at)
-    VALUES(@id, @email, @password_hash, @name, @role, @team_id, @starting_handicap, @starting_scores, @handicap_override, @is_example, @created_at)`).run(row);
+  db.prepare(`INSERT INTO users(id, email, username, password_hash, name, role, team_id, starting_handicap, starting_scores, handicap_override, must_reset, is_example, created_at)
+    VALUES(@id, @email, @username, @password_hash, @name, @role, @team_id, @starting_handicap, @starting_scores, @handicap_override, @must_reset, @is_example, @created_at)`).run(row);
   return getUserById(db, row.id);
 }
 
@@ -183,9 +202,21 @@ export function updateUser(db, id, patch) {
   if (patch.starting_scores !== undefined) {
     next.starting_scores = patch.starting_scores == null ? null : JSON.stringify(patch.starting_scores);
   }
-  db.prepare(`UPDATE users SET email=@email, password_hash=@password_hash, name=@name, role=@role, team_id=@team_id,
-    starting_handicap=@starting_handicap, starting_scores=@starting_scores, handicap_override=@handicap_override
-    WHERE id=@id`).run(next);
+  db.prepare(`UPDATE users SET email=@email, username=@username, password_hash=@password_hash, name=@name, role=@role, team_id=@team_id,
+    starting_handicap=@starting_handicap, starting_scores=@starting_scores, handicap_override=@handicap_override, must_reset=@must_reset
+    WHERE id=@id`).run({
+    id: next.id,
+    email: next.email,
+    username: next.username,
+    password_hash: next.password_hash,
+    name: next.name,
+    role: next.role,
+    team_id: next.team_id,
+    starting_handicap: next.starting_handicap,
+    starting_scores: next.starting_scores,
+    handicap_override: next.handicap_override,
+    must_reset: next.must_reset ? 1 : 0,
+  });
   return getUserById(db, id);
 }
 

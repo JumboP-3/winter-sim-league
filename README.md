@@ -2,7 +2,7 @@
 
 A shareable web app for a winter simulator golf league: two-person teams, 9-hole net best ball, handicaps, weekly score entry, and season standings.
 
-Standings are public from the link. Players sign in with any email address to post or edit their team’s scores. The commissioner can manage courses, weeks, teams, handicaps, and locked scorecards.
+Standings are public from the link. Players sign in with a username and password to post or edit their team’s scores. The commissioner can manage courses, weeks, teams, handicaps, and locked scorecards.
 
 This is a **static frontend** meant to run on **GitHub Pages**, with **Supabase** (free) as the shared database and auth. Nothing here needs GitHub Actions, so it can be pushed with a `gh` login that has `repo` scope only.
 
@@ -11,7 +11,7 @@ Suggested GitHub repo: **`JumboP-3/winter-sim-league`**.
 ## What the app does
 
 - No cap on teams. Each team has two players. Create a team and share a join code, or join with a code at sign-up.
-- Sign-up: name, any email, password, team create/join, optional starting 9-hole handicap and recent scores.
+- Sign-up: name, username, password, team create/join, optional starting 9-hole handicap and recent scores.
 - Commissioner sets each week’s course (name, par and stroke index per hole, front or back 9).
 - Format: two-person best ball, 9 holes. Team score on a hole is the lower of the two partners. Gross and net are both shown; net is official.
 - Scorecards can be entered for 14 days after a week opens, then they lock. The commissioner can override.
@@ -31,13 +31,13 @@ npm start
 
 Open http://localhost:8787
 
-The first start creates a commissioner account. The email and password are written only to:
+The first start creates a commissioner account. The username and password are written only to:
 
 `secrets/commissioner-login.txt`
 
 Do not commit that folder or paste the password into chat, email, or the README. Change the password after the first sign-in if you like.
 
-Example teams and weeks are labeled **Example** so you can click around. Sign in as a sample player with password `example-only` (emails like `alex.example@example.invalid`). Remove all of that from **Admin → Settings → Remove all example data** before the real season.
+Example teams and weeks are labeled **Example** so you can click around. Sign in as a sample player with password `example-only` (usernames such as `alex` or `blair`). Remove all of that from **Admin → Settings → Remove all example data** before the real season.
 
 ## Put it on GitHub and GitHub Pages
 
@@ -90,7 +90,7 @@ GitHub Pages can only host the website files. Sign-in and scores need a free bac
 
 1. Create a free project at [https://supabase.com](https://supabase.com).
 2. In the project, open **SQL Editor**, paste the entire contents of `supabase/schema.sql`, and run it.
-3. **Authentication → Providers → Email**: turn **Confirm email** off so coworkers can sign in immediately with any email address. You can turn confirmation back on later if you want.
+3. **Authentication → Providers → Email**: turn **Confirm email** off. Accounts use usernames in the app (a hidden `@users.invalid` address is stored only so Supabase Auth can keep the session). If confirmation stays on, sign-up will stall.
 4. **Project Settings → API**: copy the **Project URL** and the **anon public** key. Never copy or commit the **service_role** key.
 5. On your machine, edit `docs/config.js`:
 
@@ -103,10 +103,10 @@ window.LEAGUE_CONFIG = {
 ```
 
 6. Commit and push `docs/config.js`. The anon key is designed to be public; row-level security in `schema.sql` protects writes.
-7. Open the GitHub Pages URL, sign up with your email, then in the Supabase SQL editor run `supabase/promote-commissioner.sql` after replacing `YOUR_EMAIL_HERE` with that email. That makes you the commissioner.
+7. Open the GitHub Pages URL, sign up with your username, then in the Supabase SQL editor run `supabase/promote-commissioner.sql` after replacing `YOUR_USERNAME_HERE` with that username. That makes you the commissioner.
 8. In the app, open **Admin**: set the league name, add real courses and weeks, and remove any leftover example data if you used the local server.
 
-To reset a player’s password on the hosted app, use **Supabase → Authentication → Users** (send a recovery email or set a new password). The local Node server can reset passwords from the Admin page directly.
+To reset a player’s password, the commissioner clicks **Reset password** on that player. The next time they sign in with their username, the app asks them to choose a new password and signs them in. While the flag is set, anyone who knows that username can set the new password, so tell the player to sign in promptly.
 
 ## League decisions still to make
 

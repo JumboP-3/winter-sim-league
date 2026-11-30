@@ -2,8 +2,8 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { openDb, getSettings, setSettings, publicState, listTeams, listCourses, listWeeks, getWeek, createCourse, updateCourse, createWeek, updateWeek, createTeam, createUser, updateUser, setUserTeam, getUserByEmail, getUserById, upsertScore, deleteScore, weekScorecard, playerHandicaps, removeExampleData, deleteTeam, resetJoinCode, teamById, bad } from "./src/db.mjs";
-import { hashSecret, verifySecret, signSession, readSession, parseCookies, normalizeEmail, isEmail, rateLimitLogin, newId } from "./src/auth.mjs";
+import { openDb, getSettings, setSettings, publicState, listTeams, listCourses, listWeeks, getWeek, createCourse, updateCourse, createWeek, updateWeek, createTeam, createUser, updateUser, setUserTeam, getUserByEmail, getUserByUsername, getUserById, upsertScore, deleteScore, weekScorecard, playerHandicaps, removeExampleData, deleteTeam, resetJoinCode, teamById, bad } from "./src/db.mjs";
+import { hashSecret, verifySecret, signSession, readSession, parseCookies, normalizeEmail, rateLimitLogin, newId, normalizeUsername, isUsername } from "./src/auth.mjs";
 import { weekEntryStatus } from "./src/scoring.mjs";
 import { ensureCommissioner, seedExampleData } from "./src/seed.mjs";
 
@@ -150,8 +150,10 @@ function mePayload(user) {
   return {
     id: user.id,
     email: user.email,
+    username: user.username,
     name: user.name,
     role: user.role,
+    mustReset: Boolean(user.must_reset),
     teamId: user.team_id,
     team: team ? { id: team.id, name: team.name, joinCode: team.join_code, players: team.players } : null,
     startingHandicap: user.starting_handicap,
@@ -184,13 +186,13 @@ async function handleApi(req, res, url) {
 
   if (route === "/api/signup" && method === "POST") {
     const body = await readBody(req);
-    const email = normalizeEmail(body.email);
+    const username = normalizeUsername(body.username);
     const name = String(body.name || "").trim();
     const password = String(body.password || "");
-    if (!isEmail(email)) throw bad("Enter a valid email address.");
+    if (!isUsername(body.username)) throw bad("Choose a username of 3–24 characters, starting with a letter. Letters, numbers, hyphens, and underscores only.");
     if (name.length < 2) throw bad("Enter your name.");
     if (password.length < 8) throw bad("Password must be at least 8 characters.");
-    if (getUserByEmail(db, email)) throw bad("An account with that email already exists. Sign in instead.");
+    if (getUserByUsername(db, username)) throw bad("That username is already taken. Sign in or pick another.");
     let team = null;
     if (body.joinCode) {
       const code = String(body.joinCode).trim().toUpperCase();
@@ -207,7 +209,8 @@ async function handleApi(req, res, url) {
       : Number(body.startingHandicap);
     if (starting != null && !Number.isFinite(starting)) throw bad("Starting handicap must be a number.");
     const user = createUser(db, {
-      email,
+      username,
+      email: null,
       password_hash: await hashSecret(password),
       name,
       role: "player",
@@ -223,13 +226,36 @@ async function handleApi(req, res, url) {
 
   if (route === "/api/login" && method === "POST") {
     const body = await readBody(req);
-    const email = normalizeEmail(body.email);
-    const key = `${email}|${req.socket.remoteAddress || ""}`;
+    const username = normalizeUsername(body.username);
+    const key = `${username}|${req.socket.remoteAddress || ""}`;
     if (!rateLimitLogin(key)) throw Object.assign(new Error("Too many sign-in attempts. Try again in a few minutes."), { status: 429 });
-    const user = getUserByEmail(db, email);
+    const user = getUserByUsername(db, username);
+    if (user && user.must_reset) {
+      return send(res, 200, { mustReset: true, username: user.username });
+    }
     const ok = user && await verifySecret(String(body.password || ""), user.password_hash);
-    if (!ok) throw Object.assign(new Error("Email or password is incorrect."), { status: 401 });
+    if (!ok) throw Object.assign(new Error("Username or password is incorrect."), { status: 401 });
     return send(res, 200, { user: mePayload(user) }, { "Set-Cookie": issueSession(res, req, user) });
+  }
+
+  if (route === "/api/reset-pending" && method === "GET") {
+    const username = normalizeUsername(url.searchParams.get("username") || "");
+    const user = username ? getUserByUsername(db, username) : null;
+    return send(res, 200, { mustReset: Boolean(user && user.must_reset) });
+  }
+
+  if (route === "/api/password-reset" && method === "POST") {
+    const body = await readBody(req);
+    const username = normalizeUsername(body.username);
+    const password = String(body.password || "");
+    const key = `reset|${username}|${req.socket.remoteAddress || ""}`;
+    if (!rateLimitLogin(key, 8)) throw Object.assign(new Error("Too many reset attempts. Try again in a few minutes."), { status: 429 });
+    const user = getUserByUsername(db, username);
+    if (!user || !user.must_reset) throw Object.assign(new Error("No password reset is pending for that username."), { status: 400 });
+    if (password.length < 8) throw bad("Password must be at least 8 characters.");
+    updateUser(db, user.id, { ...user, password_hash: await hashSecret(password), must_reset: 0 });
+    const fresh = getUserById(db, user.id);
+    return send(res, 200, { user: mePayload(fresh) }, { "Set-Cookie": issueSession(res, req, fresh) });
   }
 
   if (route === "/api/logout" && method === "POST") {
@@ -306,10 +332,12 @@ async function handleApi(req, res, url) {
     if (!user) return;
     const settings = getSettings(db);
     const teams = listTeams(db).map((t) => ({ ...t, joinCode: t.join_code }));
-    const players = db.prepare("SELECT id, email, name, role, team_id, starting_handicap, starting_scores, handicap_override, is_example, created_at FROM users ORDER BY name").all()
+    const players = db.prepare("SELECT id, email, username, name, role, team_id, starting_handicap, starting_scores, handicap_override, must_reset, is_example, created_at FROM users ORDER BY name").all()
       .map((u) => ({
         id: u.id,
         email: u.email,
+        username: u.username,
+        mustReset: Boolean(u.must_reset),
         name: u.name,
         role: u.role,
         teamId: u.team_id,
@@ -404,6 +432,10 @@ async function handleApi(req, res, url) {
     const patch = { ...current };
     if (body.name != null) patch.name = String(body.name).trim();
     if (body.email != null) patch.email = normalizeEmail(body.email);
+    if (body.username != null) {
+      if (!isUsername(body.username)) throw bad("Invalid username.");
+      patch.username = normalizeUsername(body.username);
+    }
     if (body.role != null) patch.role = body.role === "commissioner" ? "commissioner" : "player";
     if (body.startingHandicap !== undefined) patch.starting_handicap = body.startingHandicap === "" || body.startingHandicap == null ? null : Number(body.startingHandicap);
     if (body.handicapOverride !== undefined) patch.handicap_override = body.handicapOverride === "" || body.handicapOverride == null ? null : Number(body.handicapOverride);
@@ -417,13 +449,10 @@ async function handleApi(req, res, url) {
   if (playerReset && method === "POST") {
     const user = requireCommissioner(req, res);
     if (!user) return;
-    const body = await readBody(req);
-    const password = String(body.password || "");
-    if (password.length < 8) throw bad("New password must be at least 8 characters.");
     const current = getUserById(db, playerReset[1]);
     if (!current) throw Object.assign(new Error("Player not found."), { status: 404 });
-    updateUser(db, current.id, { ...current, password_hash: await hashSecret(password) });
-    return send(res, 200, { ok: true });
+    updateUser(db, current.id, { ...current, must_reset: 1 });
+    return send(res, 200, { ok: true, mustReset: true });
   }
 
   const adminScore = route.match(/^\/api\/admin\/weeks\/([^/]+)\/scores\/([^/]+)$/);
