@@ -153,3 +153,56 @@ export async function seedExampleData(db, { force = false } = {}) {
 
   return { seeded: true, examplePassword: EXAMPLE_PASSWORD };
 }
+
+
+import { fileURLToPath } from "node:url";
+
+const SCHEDULE_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), "../docs/data/schedule.json");
+
+/** Seed the official 14-week 2027 season (courses, tees, scorecards). Idempotent by course slug. */
+export function seedSeason(db, { schedulePath = SCHEDULE_PATH } = {}) {
+  if (!fs.existsSync(schedulePath)) return { seeded: false, reason: "no-schedule-file" };
+  const data = JSON.parse(fs.readFileSync(schedulePath, "utf8"));
+  const existing = db.prepare("SELECT slug FROM courses WHERE slug IS NOT NULL AND is_example = 0").all().map((r) => r.slug);
+  const bySlug = {};
+  for (const course of data.courses || []) {
+    const found = db.prepare("SELECT * FROM courses WHERE slug = ?").get(course.slug);
+    if (found) {
+      bySlug[course.slug] = found.id;
+      continue;
+    }
+    const created = createCourse(db, {
+      name: course.name,
+      holes: course.holes,
+      slug: course.slug,
+      location: course.location,
+      tees: course.tees,
+      defaultTee: course.defaultTee,
+      photo: course.photo,
+      photoCredit: course.photoCredit,
+      sources: course.sources,
+      verification: course.verification,
+      verificationNote: course.verificationNote,
+      isExample: false,
+    });
+    bySlug[course.slug] = created.id;
+  }
+  let weeksAdded = 0;
+  for (const week of data.weeks || []) {
+    const courseId = bySlug[week.slug];
+    if (!courseId) continue;
+    const already = db.prepare("SELECT id FROM weeks WHERE course_id = ? AND label = ? AND is_example = 0").get(courseId, week.label);
+    if (already) continue;
+    createWeek(db, {
+      label: week.label,
+      opensAt: week.opens,
+      courseId,
+      side: week.side,
+      isMasters: Boolean(week.isMasters),
+      teeName: week.teeName,
+      isExample: false,
+    });
+    weeksAdded += 1;
+  }
+  return { seeded: true, courses: Object.keys(bySlug).length, weeksAdded };
+}

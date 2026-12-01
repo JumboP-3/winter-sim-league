@@ -91,7 +91,7 @@ function supabaseApi(config) {
       settings: settingsFromRows(settingsRes.data),
       teams: (teamsRes.data || []).map((t) => ({ id: t.id, name: t.name, isExample: t.is_example })),
       players: (profilesRes.data || []).map(mapProfile),
-      courses: (coursesRes.data || []).map((c) => ({ id: c.id, name: c.name, holes: c.holes, isExample: c.is_example })),
+      courses: (coursesRes.data || []).map(mapCourse),
       weeks: (weeksRes.data || []).map((w) => ({
         id: w.id,
         label: w.label,
@@ -101,6 +101,8 @@ function supabaseApi(config) {
         lockOverride: w.lock_override,
         isMasters: Boolean(w.is_masters ?? w.isMasters),
         isExample: w.is_example,
+        teeName: w.tee_name ?? w.teeName ?? null,
+        holeOverrides: w.hole_overrides ?? w.holeOverrides ?? null,
       })),
       scores: (scoresRes.data || []).map((s) => ({
         id: s.id,
@@ -111,6 +113,24 @@ function supabaseApi(config) {
         updatedAt: s.updated_at,
       })),
     });
+  }
+
+  function mapCourse(c) {
+    return {
+      id: c.id,
+      name: c.name,
+      holes: c.holes,
+      isExample: c.is_example,
+      slug: c.slug || null,
+      location: c.location || null,
+      tees: c.tees || [],
+      defaultTee: c.default_tee ?? c.defaultTee ?? null,
+      photo: c.photo || null,
+      photoCredit: c.photo_credit ?? c.photoCredit ?? null,
+      sources: c.sources || [],
+      verification: c.verification || null,
+      verificationNote: c.verification_note ?? c.verificationNote ?? null,
+    };
   }
 
   function mapProfile(p) {

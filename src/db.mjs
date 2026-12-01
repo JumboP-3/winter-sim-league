@@ -15,6 +15,10 @@ import {
   awardWeekPoints,
   nineFromCourse,
   holeParTotal,
+  playedHoles,
+  findTee,
+  teeYardTotal,
+  cardDifferentials,
 } from "./scoring.mjs";
 import { joinCode, newId } from "./auth.mjs";
 
@@ -93,6 +97,29 @@ function migrate(db) {
   `);
   const weekCols = db.prepare("PRAGMA table_info(weeks)").all().map((c) => c.name);
   if (!weekCols.includes("is_masters")) db.exec("ALTER TABLE weeks ADD COLUMN is_masters INTEGER NOT NULL DEFAULT 0;");
+  if (!weekCols.includes("tee_name")) db.exec("ALTER TABLE weeks ADD COLUMN tee_name TEXT;");
+  if (!weekCols.includes("hole_overrides")) db.exec("ALTER TABLE weeks ADD COLUMN hole_overrides TEXT;");
+  const courseCols = db.prepare("PRAGMA table_info(courses)").all().map((c) => c.name);
+  const courseAdds = {
+    slug: "TEXT",
+    location: "TEXT",
+    tees: "TEXT",
+    default_tee: "TEXT",
+    photo: "TEXT",
+    photo_credit: "TEXT",
+    sources: "TEXT",
+    verification: "TEXT",
+    verification_note: "TEXT",
+  };
+  for (const [name, typ] of Object.entries(courseAdds)) {
+    if (!courseCols.includes(name)) db.exec(`ALTER TABLE courses ADD COLUMN ${name} ${typ};`);
+  }
+}
+
+function parseJson(v, fallback) {
+  if (v == null || v === "") return fallback;
+  if (typeof v !== "string") return v;
+  try { return JSON.parse(v); } catch { return fallback; }
 }
 
 export function getSettings(db) {
@@ -241,20 +268,48 @@ export function listCourses(db) {
 }
 
 export function parseCourse(c) {
-  return { ...c, holes: JSON.parse(c.holes), isExample: Boolean(c.is_example) };
+  return {
+    ...c,
+    holes: parseJson(c.holes, []),
+    tees: parseJson(c.tees, []),
+    photoCredit: parseJson(c.photo_credit, null),
+    sources: parseJson(c.sources, []),
+    verification: parseJson(c.verification, null),
+    defaultTee: c.default_tee || null,
+    slug: c.slug || null,
+    location: c.location || null,
+    photo: c.photo || null,
+    verificationNote: c.verification_note || null,
+    isExample: Boolean(c.is_example),
+  };
 }
 
-export function createCourse(db, { name, holes, isExample = false }) {
+export function createCourse(db, course) {
+  const {
+    name, holes, isExample = false, id, slug = null, location = null, tees = [],
+    defaultTee = null, photo = null, photoCredit = null, sources = [],
+    verification = null, verificationNote = null,
+  } = course;
   validateCourseHoles(holes);
   const row = {
-    id: newId(),
+    id: id || newId(),
     name: String(name || "").trim(),
     holes: JSON.stringify(holes),
     is_example: isExample ? 1 : 0,
     created_at: nowIso(),
+    slug,
+    location,
+    tees: JSON.stringify(tees || []),
+    default_tee: defaultTee,
+    photo,
+    photo_credit: photoCredit ? JSON.stringify(photoCredit) : null,
+    sources: JSON.stringify(sources || []),
+    verification: verification ? JSON.stringify(verification) : null,
+    verification_note: verificationNote,
   };
   if (row.name.length < 2) throw bad("Course name is required.");
-  db.prepare("INSERT INTO courses(id, name, holes, is_example, created_at) VALUES(@id, @name, @holes, @is_example, @created_at)").run(row);
+  db.prepare(`INSERT INTO courses(id, name, holes, is_example, created_at, slug, location, tees, default_tee, photo, photo_credit, sources, verification, verification_note)
+    VALUES(@id, @name, @holes, @is_example, @created_at, @slug, @location, @tees, @default_tee, @photo, @photo_credit, @sources, @verification, @verification_note)`).run(row);
   return parseCourse(db.prepare("SELECT * FROM courses WHERE id = ?").get(row.id));
 }
 
@@ -284,7 +339,11 @@ function validateCourseHoles(holes) {
 
 export function listWeeks(db) {
   return db.prepare(`
-    SELECT w.*, c.name AS course_name, c.holes AS course_holes
+    SELECT w.*, c.name AS course_name, c.holes AS course_holes,
+      c.tees AS course_tees, c.default_tee AS course_default_tee, c.slug AS course_slug,
+      c.location AS course_location, c.photo AS course_photo, c.photo_credit AS course_photo_credit,
+      c.sources AS course_sources, c.verification AS course_verification,
+      c.verification_note AS course_verification_note
     FROM weeks w JOIN courses c ON c.id = w.course_id
     ORDER BY w.opens_at ASC, w.created_at ASC
   `).all().map(parseWeek);
@@ -292,7 +351,11 @@ export function listWeeks(db) {
 
 export function getWeek(db, id) {
   const w = db.prepare(`
-    SELECT w.*, c.name AS course_name, c.holes AS course_holes
+    SELECT w.*, c.name AS course_name, c.holes AS course_holes,
+      c.tees AS course_tees, c.default_tee AS course_default_tee, c.slug AS course_slug,
+      c.location AS course_location, c.photo AS course_photo, c.photo_credit AS course_photo_credit,
+      c.sources AS course_sources, c.verification AS course_verification,
+      c.verification_note AS course_verification_note
     FROM weeks w JOIN courses c ON c.id = w.course_id
     WHERE w.id = ?
   `).get(id);
@@ -300,8 +363,27 @@ export function getWeek(db, id) {
 }
 
 function parseWeek(w) {
-  const course = { id: w.course_id, name: w.course_name, holes: JSON.parse(w.course_holes) };
-  const nine = nineFromCourse(course, w.side);
+  const course = {
+    id: w.course_id,
+    name: w.course_name,
+    holes: parseJson(w.course_holes, []),
+    tees: parseJson(w.course_tees, []),
+    defaultTee: w.course_default_tee,
+    slug: w.course_slug,
+    location: w.course_location,
+    photo: w.course_photo,
+    photoCredit: parseJson(w.course_photo_credit, null),
+    sources: parseJson(w.course_sources, []),
+    verification: parseJson(w.course_verification, null),
+    verificationNote: w.course_verification_note,
+  };
+  const week = {
+    side: w.side,
+    teeName: w.tee_name || course.defaultTee,
+    holeOverrides: parseJson(w.hole_overrides, null),
+  };
+  const nine = playedHoles(course, week);
+  const tee = findTee(course.tees, week.teeName);
   return {
     id: w.id,
     label: w.label,
@@ -313,21 +395,33 @@ function parseWeek(w) {
     isMasters: Boolean(w.is_masters),
     isExample: Boolean(w.is_example),
     createdAt: w.created_at,
+    teeName: week.teeName,
+    tee,
+    teeYards: teeYardTotal(tee, w.side),
+    holeOverrides: week.holeOverrides,
     nine,
     par: holeParTotal(nine),
+    slug: course.slug,
+    location: course.location,
+    photo: course.photo,
+    photoCredit: course.photoCredit,
+    sources: course.sources,
+    verification: course.verification,
+    verificationNote: course.verificationNote,
   };
 }
 
-export function createWeek(db, { label, opensAt, courseId, side, isMasters = false, isExample = false }) {
+export function createWeek(db, { label, opensAt, courseId, side, isMasters = false, isExample = false, id, teeName, holeOverrides = null }) {
   const course = db.prepare("SELECT * FROM courses WHERE id = ?").get(courseId);
   if (!course) throw bad("Pick a course.");
-  const holes = JSON.parse(course.holes);
+  const holes = parseJson(course.holes, []);
   const s = side || (holes.length === 18 ? "front" : "nine");
-  if (s === "back" && holes.length < 18) throw bad("This course has no back nine.");
+  if ((s === "back" || s === "18") && holes.length < 18) throw bad("This course does not have 18 holes.");
   if (!label || !String(label).trim()) throw bad("Week label is required.");
   if (!opensAt) throw bad("Open date is required.");
+  const parsed = parseCourse(course);
   const row = {
-    id: newId(),
+    id: id || newId(),
     label: String(label).trim(),
     opens_at: normalizeOpensAt(opensAt),
     course_id: courseId,
@@ -336,9 +430,11 @@ export function createWeek(db, { label, opensAt, courseId, side, isMasters = fal
     is_masters: isMasters ? 1 : 0,
     is_example: isExample ? 1 : 0,
     created_at: nowIso(),
+    tee_name: teeName || parsed.defaultTee || null,
+    hole_overrides: holeOverrides ? JSON.stringify(holeOverrides) : null,
   };
-  db.prepare(`INSERT INTO weeks(id, label, opens_at, course_id, side, lock_override, is_masters, is_example, created_at)
-    VALUES(@id, @label, @opens_at, @course_id, @side, @lock_override, @is_masters, @is_example, @created_at)`).run(row);
+  db.prepare(`INSERT INTO weeks(id, label, opens_at, course_id, side, lock_override, is_masters, is_example, created_at, tee_name, hole_overrides)
+    VALUES(@id, @label, @opens_at, @course_id, @side, @lock_override, @is_masters, @is_example, @created_at, @tee_name, @hole_overrides)`).run(row);
   return getWeek(db, row.id);
 }
 
@@ -353,8 +449,10 @@ export function updateWeek(db, id, patch) {
     side: patch.side || w.side,
     lock_override: patch.lockOverride === undefined ? w.lock_override : patch.lockOverride,
     is_masters: patch.isMasters === undefined ? w.is_masters : (patch.isMasters ? 1 : 0),
+    tee_name: patch.teeName === undefined ? w.tee_name : patch.teeName,
+    hole_overrides: patch.holeOverrides === undefined ? w.hole_overrides : (patch.holeOverrides == null ? null : JSON.stringify(patch.holeOverrides)),
   };
-  db.prepare(`UPDATE weeks SET label=@label, opens_at=@opens_at, course_id=@course_id, side=@side, lock_override=@lock_override, is_masters=@is_masters WHERE id=@id`).run(next);
+  db.prepare(`UPDATE weeks SET label=@label, opens_at=@opens_at, course_id=@course_id, side=@side, lock_override=@lock_override, is_masters=@is_masters, tee_name=@tee_name, hole_overrides=@hole_overrides WHERE id=@id`).run(next);
   return getWeek(db, id);
 }
 
@@ -431,9 +529,10 @@ export function playerHandicaps(db, settings) {
       const sc = scores.find((s) => s.weekId === week.id && s.teamId === u.team_id);
       if (!sc) continue;
       const entry = (sc.payload.players || []).find((p) => p.id === u.id);
-      if (!entry || !Array.isArray(entry.holes) || entry.holes.some((h) => !Number.isFinite(Number(h)))) continue;
-      const gross = entry.holes.reduce((sum, h) => sum + Number(h), 0);
-      league.push(gross - week.par);
+      if (!entry || !Array.isArray(entry.holes)) continue;
+      const diffs = cardDifferentials(week.nine, entry.holes);
+      if (!diffs.length) continue;
+      league.push(...diffs);
     }
     const derivedStarting = u.starting_handicap != null && Number.isFinite(Number(u.starting_handicap))
       ? Number(u.starting_handicap)
@@ -510,6 +609,16 @@ export function publicState(db, now = new Date()) {
     id: c.id,
     name: c.name,
     holeCount: c.holes.length,
+    holes: c.holes,
+    tees: c.tees,
+    defaultTee: c.defaultTee,
+    slug: c.slug,
+    location: c.location,
+    photo: c.photo,
+    photoCredit: c.photoCredit,
+    sources: c.sources,
+    verification: c.verification,
+    verificationNote: c.verificationNote,
     isExample: c.isExample,
   }));
 
@@ -644,6 +753,15 @@ export function weekScorecard(db, weekId, teamId, now = new Date()) {
 }
 
 export function removeExampleData(db) {
+  const settings = getSettings(db);
+  const shift = settings.demoShiftOpens;
+  if (shift && typeof shift === "object") {
+    const stmt = db.prepare("UPDATE weeks SET opens_at = ? WHERE id = ? AND is_example = 0");
+    for (const [id, opens] of Object.entries(shift)) {
+      if (id && opens) stmt.run(String(opens), id);
+    }
+    setSettings(db, { demoShiftOpens: null });
+  }
   const exUsers = db.prepare("SELECT id, team_id FROM users WHERE is_example = 1").all();
   const exTeams = db.prepare("SELECT id FROM teams WHERE is_example = 1").all();
   const exWeeks = db.prepare("SELECT id FROM weeks WHERE is_example = 1").all();

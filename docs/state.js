@@ -12,6 +12,10 @@ import {
   awardWeekPoints,
   nineFromCourse,
   holeParTotal,
+  playedHoles,
+  findTee,
+  teeYardTotal,
+  cardDifferentials,
   formatPoints as formatPts,
 } from "./scoring.js";
 
@@ -31,9 +35,10 @@ export function buildPlayerHandicaps(users, weeks, scores, settings) {
       const sc = scores.find((s) => s.weekId === week.id && s.teamId === u.teamId);
       if (!sc) continue;
       const entry = (sc.payload?.players || []).find((p) => p.id === u.id);
-      if (!entry || !Array.isArray(entry.holes) || entry.holes.some((h) => !Number.isFinite(Number(h)))) continue;
-      const gross = entry.holes.reduce((sum, h) => sum + Number(h), 0);
-      league.push(gross - week.par);
+      if (!entry || !Array.isArray(entry.holes)) continue;
+      const diffs = cardDifferentials(week.nine, entry.holes);
+      if (!diffs.length) continue;
+      league.push(...diffs);
     }
     const derivedStarting = u.startingHandicap != null && Number.isFinite(Number(u.startingHandicap))
       ? Number(u.startingHandicap)
@@ -107,7 +112,10 @@ export function buildPublicState({ settings, teams, players, courses, weeks, sco
   };
   const weeksView = weeks.map((w) => {
     const course = courses.find((c) => c.id === w.courseId);
-    const nine = nineFromCourse(course, w.side);
+    const teeName = w.teeName || w.tee_name || course?.defaultTee || course?.default_tee || null;
+    const holeOverrides = w.holeOverrides ?? w.hole_overrides ?? null;
+    const nine = playedHoles(course, { side: w.side, teeName, holeOverrides });
+    const tee = findTee(course?.tees, teeName);
     return {
       id: w.id,
       label: w.label,
@@ -118,8 +126,19 @@ export function buildPublicState({ settings, teams, players, courses, weeks, sco
       lockOverride: w.lockOverride ?? null,
       isMasters: Boolean(w.isMasters),
       isExample: Boolean(w.isExample),
+      teeName,
+      tee,
+      teeYards: teeYardTotal(tee, w.side),
+      holeOverrides,
       nine,
       par: holeParTotal(nine),
+      slug: course?.slug || null,
+      location: course?.location || null,
+      photo: course?.photo || null,
+      photoCredit: course?.photoCredit || course?.photo_credit || null,
+      sources: course?.sources || [],
+      verification: course?.verification || null,
+      verificationNote: course?.verificationNote || course?.verification_note || null,
     };
   });
   const teamViews = teams.map((t) => ({
@@ -224,6 +243,15 @@ export function buildPublicState({ settings, teams, players, courses, weeks, sco
       name: c.name,
       holeCount: (c.holes || []).length,
       holes: c.holes,
+      tees: c.tees || [],
+      defaultTee: c.defaultTee || c.default_tee || null,
+      slug: c.slug || null,
+      location: c.location || null,
+      photo: c.photo || null,
+      photoCredit: c.photoCredit || c.photo_credit || null,
+      sources: c.sources || [],
+      verification: c.verification || null,
+      verificationNote: c.verificationNote || c.verification_note || null,
       isExample: Boolean(c.isExample),
     })),
     weeks: weekViews,

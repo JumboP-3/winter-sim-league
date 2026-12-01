@@ -52,9 +52,12 @@ export function strokesOnHole(playingHcp, strokeIndex, strokeIndexes) {
   return n === 0 ? 0 : -n;
 }
 
-export function playingHandicap(leagueHcp) {
+/** Rounded 9-hole playing handicap. For an 18-hole week, strokes are doubled. */
+export function playingHandicap(leagueHcp, holeCount = 9) {
   if (leagueHcp == null || Number.isNaN(Number(leagueHcp))) return 0;
-  return Math.round(Number(leagueHcp));
+  const nine = Math.round(Number(leagueHcp));
+  const n = Number(holeCount) || 9;
+  return n >= 18 ? nine * 2 : nine;
 }
 
 export function applyAllowance(raw, percent = DEFAULT_SETTINGS.allowancePercent) {
@@ -136,8 +139,8 @@ export function handicapSource({ override, starting, league = [] } = {}, setting
  */
 export function scoreBestBall(holes, p1Hcp, p2Hcp) {
   const sis = holes.map((h) => h.si);
-  const play1 = playingHandicap(p1Hcp);
-  const play2 = playingHandicap(p2Hcp);
+  const play1 = playingHandicap(p1Hcp, holes.length);
+  const play2 = playingHandicap(p2Hcp, holes.length);
   const detail = [];
   let gross = 0;
   let net = 0;
@@ -372,11 +375,95 @@ export function formatPoints(n) {
 }
 
 export function nineFromCourse(course, side) {
-  const holes = course?.holes || [];
+  const holes = (course?.holes || []).map((h, i) => ({ number: h.number || i + 1, ...h }));
+  if (side === "18" || side === "all") return holes.slice();
   if (side === "back" && holes.length >= 18) return holes.slice(9, 18);
   if (side === "front" && holes.length >= 9) return holes.slice(0, 9);
   if (holes.length >= 9) return holes.slice(0, 9);
   return holes;
+}
+
+/** Overlay commissioner par/SI fixes. Keys may be 1-based hole numbers or a list of {hole, par, si}. */
+export function applyHoleOverrides(holes, overrides) {
+  if (!overrides) return (holes || []).map((h) => ({ ...h }));
+  return (holes || []).map((h, i) => {
+    const holeNo = Number(h.number) || i + 1;
+    let o = null;
+    if (Array.isArray(overrides)) {
+      o = overrides.find((x) => Number(x?.hole) === holeNo || Number(x?.number) === holeNo || Number(x?.index) === i);
+    } else if (overrides && typeof overrides === "object") {
+      o = overrides[holeNo] || overrides[String(holeNo)] || overrides[i] || overrides[String(i)] || null;
+    }
+    if (!o) return { ...h };
+    const next = { ...h };
+    if (o.par != null && Number.isFinite(Number(o.par))) next.par = Number(o.par);
+    if (o.si != null && Number.isFinite(Number(o.si))) next.si = Number(o.si);
+    return next;
+  });
+}
+
+export function findTee(tees, name) {
+  const list = tees || [];
+  if (!list.length) return null;
+  if (name) {
+    const want = String(name).toLowerCase();
+    const exact = list.find((t) => String(t.name).toLowerCase() === want);
+    if (exact) return exact;
+  }
+  return null;
+}
+
+/**
+ * Holes actually played for a week: course card, commissioner par/SI overrides,
+ * selected tee yardages, then sliced to the front 9, back 9, or full 18.
+ */
+export function playedHoles(course, week = {}) {
+  const overridden = applyHoleOverrides(course?.holes || [], week.holeOverrides ?? week.hole_overrides);
+  const teeName = week.teeName || week.tee_name || course?.defaultTee || course?.default_tee;
+  const tee = findTee(course?.tees, teeName);
+  const withYards = overridden.map((h, i) => ({
+    number: h.number || i + 1,
+    par: h.par,
+    si: h.si,
+    yards: tee?.yards?.[i] != null && Number.isFinite(Number(tee.yards[i])) ? Number(tee.yards[i]) : (h.yards ?? null),
+  }));
+  return nineFromCourse({ holes: withYards }, week.side);
+}
+
+export function teeYardTotal(tee, side) {
+  if (!tee) return null;
+  const yards = tee.yards || [];
+  if (side === "back" && yards.length >= 18) {
+    const n = yards.slice(9, 18).reduce((s, y) => s + (Number(y) || 0), 0);
+    return n || null;
+  }
+  if ((side === "front" || side === "nine") && yards.length >= 9) {
+    const n = yards.slice(0, 9).reduce((s, y) => s + (Number(y) || 0), 0);
+    return n || (side === "nine" ? (tee.total ?? null) : null);
+  }
+  if (side === "18" || side === "all" || !side) {
+    if (tee.total != null && Number.isFinite(Number(tee.total))) return Number(tee.total);
+    if (yards.length) return yards.reduce((s, y) => s + (Number(y) || 0), 0);
+  }
+  return tee.total ?? null;
+}
+
+/**
+ * 9-hole differentials from a posted card. An 18-hole round becomes two nines
+ * (front and back), each counted separately in the handicap.
+ */
+export function cardDifferentials(holes, scores) {
+  const pars = (holes || []).map((h) => Number(h.par) || 0);
+  if (!pars.length) return [];
+  const stk = (scores || []).map((s) => (s == null || s === "" ? null : Number(s)));
+  if (stk.length < pars.length) return [];
+  const used = stk.slice(0, pars.length);
+  if (used.some((s) => !Number.isFinite(s))) return [];
+  const sum = (arr) => arr.reduce((a, b) => a + b, 0);
+  if (pars.length >= 18) {
+    return [sum(used.slice(0, 9)) - sum(pars.slice(0, 9)), sum(used.slice(9, 18)) - sum(pars.slice(9, 18))];
+  }
+  return [sum(used) - sum(pars)];
 }
 
 export function holeParTotal(holes) {

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { openDb, getSettings, setSettings, publicState, listTeams, listCourses, listWeeks, getWeek, createCourse, updateCourse, createWeek, updateWeek, createTeam, createUser, updateUser, setUserTeam, getUserByEmail, getUserByUsername, getUserById, upsertScore, deleteScore, weekScorecard, playerHandicaps, removeExampleData, deleteTeam, resetJoinCode, teamById, bad } from "./src/db.mjs";
 import { hashSecret, verifySecret, signSession, readSession, parseCookies, normalizeEmail, rateLimitLogin, newId, normalizeUsername, isUsername } from "./src/auth.mjs";
 import { weekEntryStatus } from "./src/scoring.mjs";
-import { ensureCommissioner, seedExampleData } from "./src/seed.mjs";
+import { ensureCommissioner, seedExampleData, seedSeason } from "./src/seed.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = __dirname;
@@ -48,6 +48,7 @@ const db = openDb(DB_PATH);
 
 await ensureCommissioner(db, SECRETS_DIR);
 await seedExampleData(db);
+await seedSeason(db);
 
 function send(res, status, body, headers = {}) {
   const payload = typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body);

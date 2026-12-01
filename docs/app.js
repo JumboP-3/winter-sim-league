@@ -45,6 +45,7 @@ function go(view) {
 function setNav() {
   const map = {
     standings: "standings",
+    schedule: "schedule",
     week: "week",
     how: "how",
     signin: "signin",
@@ -65,6 +66,19 @@ function setNav() {
     session.dataset.nav = "signin";
     session.textContent = "Sign in";
   }
+  const logout = document.getElementById("nav-logout");
+  if (logout) {
+    logout.classList.toggle("hidden", !state.user);
+    logout.onclick = doLogout;
+  }
+}
+
+async function doLogout() {
+  try { await api.logout(); } catch {}
+  state.user = null;
+  state.admin = null;
+  go("standings");
+  await boot();
 }
 
 function banner() {
@@ -147,6 +161,34 @@ function dropBlurb(d, s) {
   return `dropping each team’s ${drops} lowest weeks (started at week ${start})`;
 }
 
+function sideLabel(side) {
+  if (side === "front") return "Front 9";
+  if (side === "back") return "Back 9";
+  if (side === "18" || side === "all") return "18 holes";
+  return "9 holes";
+}
+
+function formatYards(n) {
+  if (n == null || !Number.isFinite(Number(n))) return "—";
+  return `${Number(n).toLocaleString("en-US")} yards`;
+}
+
+function teeBlurb(week) {
+  const tee = week?.tee;
+  const name = week?.teeName || tee?.name;
+  if (!name) return "";
+  const yards = week.teeYards ?? tee?.total;
+  const rating = [];
+  if (tee?.rating != null) rating.push(`CR ${tee.rating}`);
+  if (tee?.slope != null) rating.push(`slope ${tee.slope}`);
+  return `${esc(name)} tees${yards ? ` · ${formatYards(yards)}` : ""}${rating.length ? ` · ${rating.join(" / ")}` : ""}`;
+}
+
+function demoPill(row) {
+  if (row?.isExample || row?.is_example || row?.isDemo || row?.is_demo) return ` <span class="pill">Demo</span>`;
+  return "";
+}
+
 function renderStandings() {
   const d = state.data;
   const s = d.settings;
@@ -176,7 +218,7 @@ function renderStandings() {
             ${rows.map((t) => `
               <tr class="${state.user?.teamId === t.teamId ? "me" : ""}">
                 <td class="rank">${t.rank}</td>
-                <td><strong>${esc(t.name)}</strong>${t.isExample ? ' <span class="pill">Example</span>' : ""}</td>
+                <td><strong>${esc(t.name)}</strong>${demoPill(t)}</td>
                 <td>${t.players.map((p) => `${esc(p.name)} <span class="muted">(${p.playing})</span>`).join("<br>")}</td>
                 <td class="num"><strong>${esc(formatPoints(t.points))}</strong></td>
                 <td class="num ${parClass(t.netToPar)}">${esc(formatToPar(t.netToPar))}</td>
@@ -230,6 +272,87 @@ function weekBreakdown(rows, weeks) {
   `;
 }
 
+function photoCreditHtml(credit) {
+  if (!credit) return "";
+  const author = credit.author || "Unknown";
+  const license = credit.license || "";
+  const page = credit.page || credit.licenseUrl || "";
+  const lic = credit.licenseUrl ? `<a href="${esc(credit.licenseUrl)}" target="_blank" rel="noopener noreferrer">${esc(license)}</a>` : esc(license);
+  const src = page ? `<a href="${esc(page)}" target="_blank" rel="noopener noreferrer">${esc(author)}</a>` : esc(author);
+  const note = credit.note ? ` ${esc(credit.note)}` : "";
+  return `<figcaption>Photo: ${src}${license ? ` · ${lic}` : ""}${note} Via Wikimedia Commons.</figcaption>`;
+}
+
+function scheduleCardPhoto(week) {
+  if (week.photo) {
+    return `<figure class="course-photo"><img src="${esc(week.photo)}" alt="${esc(week.courseName)}" width="1400" height="900" />${photoCreditHtml(week.photoCredit)}</figure>`;
+  }
+  return `<div class="course-photo placeholder" role="img" aria-label="${esc(week.courseName)}">
+    <span class="kicker">${esc(week.label)}</span>
+    <strong>${esc(week.courseName)}</strong>
+    <span>${esc(week.location || "")}</span>
+  </div>`;
+}
+
+function scheduleScorecard(week) {
+  const holes = week.nine || [];
+  if (!holes.length) return "";
+  const hasYards = holes.some((h) => h.yards != null);
+  const flag = week.verification && (week.verification.par === false || week.verification.si === false)
+    ? `<p class="muted">Par or stroke index should be confirmed on Trackman. ${esc(week.verificationNote || "")}</p>`
+    : (week.verificationNote && week.verification && (!week.verification.par || !week.verification.si)
+      ? `<p class="muted">${esc(week.verificationNote)}</p>` : "");
+  return `
+    <div class="table-wrap schedule-card-table">
+      <table class="sheet">
+        <thead>
+          <tr>
+            <th>Hole</th>
+            ${holes.map((h) => `<th class="num">${h.number ?? ""}</th>`).join("")}
+            <th class="num">Tot</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${hasYards ? `<tr><td>Yards</td>${holes.map((h) => `<td class="num">${h.yards ?? "—"}</td>`).join("")}<td class="num">${week.teeYards ?? "—"}</td></tr>` : ""}
+          <tr><td>Par</td>${holes.map((h) => `<td class="num">${h.par ?? ""}</td>`).join("")}<td class="num">${week.par ?? ""}</td></tr>
+          <tr><td>SI</td>${holes.map((h) => `<td class="num">${h.si ?? ""}</td>`).join("")}<td></td></tr>
+        </tbody>
+      </table>
+    </div>
+    ${flag}`;
+}
+
+function renderSchedule() {
+  const d = state.data;
+  const weeks = d?.weeks || [];
+  app.innerHTML = `
+    <p class="kicker">Season schedule</p>
+    <h1>Courses</h1>
+    <p class="lede">Fourteen weeks, starting early January 2027. Each week is a nine except the final week, <strong>The Masters</strong> at Pebble Beach, which is a full 18. Tees default to a mid-length men’s set around 6,200–6,600 yards. The commissioner can change the tees, or any hole’s par and stroke index, if Trackman differs from the published card.</p>
+    ${alerts()}
+    ${weeks.length ? `<div class="schedule-grid">${weeks.map(scheduleWeekCard).join("")}</div>
+      <p class="muted schedule-credits-note">Course photos are stored on this site from Wikimedia Commons under free licenses, with credit on each card. Weeks without a freely licensed photo use a placeholder.</p>`
+      : `<div class="panel"><p>The commissioner has not published a schedule yet.</p></div>`}
+  `;
+}
+
+function scheduleWeekCard(w) {
+  const sources = (w.sources || []).map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.label)}</a>`).join(" · ");
+  const unverified = w.verification && (w.verification.par === false || w.verification.si === false || w.verification.tees === false);
+  return `
+    <article class="panel schedule-card">
+      ${scheduleCardPhoto(w)}
+      <p class="kicker">${esc(w.label)}${w.isMasters ? " · The Masters" : ""}</p>
+      <h2>${esc(w.courseName)}</h2>
+      <p class="muted" style="margin-top:0">${esc(w.location || "")}${w.location ? " · " : ""}${sideLabel(w.side)} · Par ${w.par}${w.isMasters ? " · double points" : ""}</p>
+      <p>${statusPill(w.status)} Opens ${esc(formatWhen(w.opensAt))}</p>
+      <p><strong>${teeBlurb(w) || "Tees to be set"}</strong></p>
+      ${unverified ? `<p class="muted">${esc(w.verificationNote || "Confirm this card on Trackman.")}</p>` : ""}
+      ${scheduleScorecard(w)}
+      ${sources ? `<p class="muted credit-links">Scorecard: ${sources}</p>` : ""}
+    </article>`;
+}
+
 function renderWeek() {
   const d = state.data;
   const weeks = d.weeks || [];
@@ -241,7 +364,7 @@ function renderWeek() {
   app.innerHTML = `
     <p class="kicker">Weekly scorecards</p>
     <h1>${week ? esc(week.label) : "This week"}</h1>
-    <p class="lede">${week ? `${esc(week.courseName)} · ${sideLabel(week.side)} · Par ${week.par}${week.isMasters ? " · <strong>The Masters — double points</strong>" : ""} · Enter scores within two weeks of the week opening.` : "The commissioner has not opened a week yet."}</p>
+    <p class="lede">${week ? `${esc(week.courseName)}${week.location ? `, ${esc(week.location)}` : ""} · ${sideLabel(week.side)} · Par ${week.par}${teeBlurb(week) ? ` · ${teeBlurb(week)}` : ""}${week.isMasters ? " · <strong>The Masters — double points</strong>" : ""} · Enter scores within two weeks of the week opening.` : "The commissioner has not opened a week yet."}</p>
     ${alerts()}
     <div class="week-tabs">
       ${weeks.map((w) => `<button data-week="${w.id}" class="${w.id === week?.id ? "active" : ""}">${esc(w.label)}</button>`).join("") || `<span class="muted">No weeks yet.</span>`}
@@ -258,12 +381,6 @@ function renderWeek() {
   bindEntryForm(week, myCard);
 }
 
-function sideLabel(side) {
-  if (side === "front") return "Front 9";
-  if (side === "back") return "Back 9";
-  return "9 holes";
-}
-
 function renderEntryForm(week, card) {
   const team = card || { players: [], result: { holes: week.nine.map((h) => ({ par: h.par, si: h.si })) } };
   const players = (team.players && team.players.length ? team.players : (state.user?.team?.players || [])).slice(0, 2);
@@ -273,7 +390,7 @@ function renderEntryForm(week, card) {
   return `
     <div class="panel" id="entry-panel">
       <h2>Enter ${esc(team.teamName || state.user?.team?.name || "your team")} scores</h2>
-      <p class="muted">Gross strokes per hole. Net applies your playing handicap (${players.map((p) => `${esc(p.name)} ${p.playing ?? ""}`).join(", ")}). Team score is the lower of the two partners on each hole.</p>
+      <p class="muted">Gross strokes per hole${week.teeName ? ` from the <strong>${esc(week.teeName)}</strong> tees` : ""}${week.teeYards ? ` (${formatYards(week.teeYards)})` : ""}. Net applies your playing handicap (${players.map((p) => `${esc(p.name)} ${p.playing ?? ""}`).join(", ")})${ (week.nine||[]).length >= 18 ? ", which is doubled for this 18-hole week" : ""}. Team score is the lower of the two partners on each hole. Par and stroke index are shown on each hole; the commissioner can correct them if Trackman differs.</p>
       ${scoreTable(week, team, true)}
       <div class="actions">
         <button class="btn" id="save-scores"${state.busy ? " disabled" : ""}>Save scorecard</button>
@@ -283,32 +400,48 @@ function renderEntryForm(week, card) {
 }
 
 function scoreTable(week, card, editable) {
-  const holes = week.nine;
+  const holes = week.nine || [];
+  if (holes.length === 18) {
+    return scoreTableBlock(week, card, editable, holes.slice(0, 9), 0, "Front 9")
+      + scoreTableBlock(week, card, editable, holes.slice(9, 18), 9, "Back 9");
+  }
+  return scoreTableBlock(week, card, editable, holes, 0, null);
+}
+
+function scoreTableBlock(week, card, editable, holes, offset, heading) {
   const p1 = card.players?.[0];
   const p2 = card.players?.[1];
-  const res = card.result || { holes: holes.map(() => ({})) };
+  const res = card.result || { holes: (week.nine || []).map(() => ({})) };
   const cell = (player, i) => {
     if (!player) return "<td></td>";
     const val = player.holes?.[i] ?? "";
     if (!editable) return `<td class="num">${val === "" || val == null ? "—" : esc(val)}</td>`;
     return `<td><input inputmode="numeric" data-player="${player.id}" data-hole="${i}" value="${esc(val)}" /></td>`;
   };
+  const sliceRes = (res.holes || []).slice(offset, offset + holes.length);
+  const hasYards = holes.some((h) => h.yards != null);
+  const nineYards = holes.reduce((s, h) => s + (Number(h.yards) || 0), 0) || null;
+  const ninePar = holes.reduce((s, h) => s + (Number(h.par) || 0), 0);
   return `
+    ${heading ? `<h3 class="score-nine-h">${esc(heading)}</h3>` : ""}
     <div class="score-grid">
       <table class="sheet">
         <thead>
           <tr>
             <th></th>
-            ${holes.map((h, i) => `<th class="num hole-h">H${i + 1}<br>Par ${h.par} · SI ${h.si}</th>`).join("")}
+            ${holes.map((h) => `<th class="num hole-h">${h.number ?? ""}</th>`).join("")}
             <th class="num">Total</th>
-            <th class="num">To par</th>
+            ${heading ? "" : `<th class="num">To par</th>`}
           </tr>
         </thead>
         <tbody>
-          ${p1 ? `<tr><td>${esc(p1.name)} <span class="muted">Hcp ${p1.playing ?? p1.handicap ?? ""}</span></td>${holes.map((_, i) => cell(p1, i)).join("")}<td class="num" id="p1-tot"></td><td></td></tr>` : ""}
-          ${p2 ? `<tr><td>${esc(p2.name)} <span class="muted">Hcp ${p2.playing ?? p2.handicap ?? ""}</span></td>${holes.map((_, i) => cell(p2, i)).join("")}<td class="num" id="p2-tot"></td><td></td></tr>` : ""}
-          <tr class="team-row"><td>Team gross</td>${res.holes.map((h) => `<td class="num">${h.teamGross ?? "—"}</td>`).join("")}<td class="num">${card.result?.teamGross ?? "—"}</td><td class="num ${parClass(card.result?.grossToPar)}">${esc(formatToPar(card.result?.grossToPar))}</td></tr>
-          <tr class="team-row"><td>Team net</td>${res.holes.map((h) => `<td class="num">${h.teamNet ?? "—"}</td>`).join("")}<td class="num">${card.result?.teamNet ?? "—"}</td><td class="num ${parClass(card.result?.netToPar)}">${esc(formatToPar(card.result?.netToPar))}</td></tr>
+          ${hasYards ? `<tr class="meta-row"><td>Yards</td>${holes.map((h) => `<td class="num">${h.yards ?? "—"}</td>`).join("")}<td class="num">${nineYards ?? "—"}</td>${heading ? "" : "<td></td>"}</tr>` : ""}
+          <tr class="meta-row"><td>Par</td>${holes.map((h) => `<td class="num">${h.par ?? ""}</td>`).join("")}<td class="num">${ninePar}</td>${heading ? "" : "<td></td>"}</tr>
+          <tr class="meta-row"><td>SI</td>${holes.map((h) => `<td class="num">${h.si ?? ""}</td>`).join("")}<td></td>${heading ? "" : "<td></td>"}</tr>
+          ${p1 ? `<tr><td>${esc(p1.name)} <span class="muted">Hcp ${p1.playing ?? p1.handicap ?? ""}</span></td>${holes.map((_, i) => cell(p1, offset + i)).join("")}<td class="num"></td>${heading ? "" : "<td></td>"}</tr>` : ""}
+          ${p2 ? `<tr><td>${esc(p2.name)} <span class="muted">Hcp ${p2.playing ?? p2.handicap ?? ""}</span></td>${holes.map((_, i) => cell(p2, offset + i)).join("")}<td class="num"></td>${heading ? "" : "<td></td>"}</tr>` : ""}
+          <tr class="team-row"><td>Team gross</td>${sliceRes.map((h) => `<td class="num">${h.teamGross ?? "—"}</td>`).join("")}<td class="num">${heading ? "—" : (card.result?.teamGross ?? "—")}</td>${heading ? "" : `<td class="num ${parClass(card.result?.grossToPar)}">${esc(formatToPar(card.result?.grossToPar))}</td>`}</tr>
+          <tr class="team-row"><td>Team net</td>${sliceRes.map((h) => `<td class="num">${h.teamNet ?? "—"}</td>`).join("")}<td class="num">${heading ? "—" : (card.result?.teamNet ?? "—")}</td>${heading ? "" : `<td class="num ${parClass(card.result?.netToPar)}">${esc(formatToPar(card.result?.netToPar))}</td>`}</tr>
         </tbody>
       </table>
     </div>
@@ -383,14 +516,24 @@ function renderHow() {
     ${alerts()}
     <div class="panel how-block">
       <h2>Best ball</h2>
-      <p>Each partner plays their own ball over <strong>9 holes</strong>. The team score on a hole is the <strong>lower of the two scores</strong>. We post both <strong>gross</strong> (as played) and <strong>net</strong> (after handicap strokes). Weekly finishes, and the points that go with them, are based on net score.</p>
+      <p>Each partner plays their own ball over <strong>9 holes</strong> most weeks. The team score on a hole is the <strong>lower of the two scores</strong>. We post both <strong>gross</strong> (as played) and <strong>net</strong> (after handicap strokes). Weekly finishes, and the points that go with them, are based on net score.</p>
+    </div>
+    <div class="panel how-block">
+      <h2>Courses, tees, and scorecards</h2>
+      <p>The Schedule tab lists every week’s course, the nine (or 18) being played, and the published <strong>par and stroke index</strong> for each hole. Those figures come from official club scorecards where we could confirm them, or from other published cards with a note if anything still needs a check on Trackman. Real pars are used, so a nine is not always par 36.</p>
+      <p>Each week has a <strong>tee set</strong> — name, yardage, and course/slope rating when published. Until the commissioner picks otherwise, the league defaults to a mid-length men’s set around <strong>6,200–6,600 yards</strong>, usually the white or blue tees. The week’s tees and yardages appear on the Schedule tab and on score entry.</p>
+      <p>If Trackman’s card differs from the published one, the commissioner can edit any hole’s par or stroke index, and can change the tee set, for that week. Stroke allocation and par follow the saved card.</p>
     </div>
     <div class="panel how-block">
       <h2>Handicaps</h2>
       <p>All handicaps in this league are <strong>9-hole handicaps</strong>. If you keep an 18-hole handicap, enter half of that number. Only provide a handicap if you keep it regularly through a league, GHIN, 18Birdies, or a similar app.</p>
-      <p>Everyone plays off <strong>${pct}%</strong> of their 9-hole handicap. Playing handicap is that result rounded to the nearest stroke. Strokes fall on the hardest holes of the nine being played (stroke index). If the handicap is more than 9, the hardest holes get a second stroke.</p>
+      <p>Everyone plays off <strong>${pct}%</strong> of their 9-hole handicap. Playing handicap is that result rounded to the nearest stroke. Strokes fall on the hardest holes of the nine (or 18) being played, using that card’s stroke index. If the playing handicap is more than the number of holes, the hardest holes get a second stroke.</p>
       <p>The handicap you enter at sign-up (or the one built from your recent 9-hole scores) is treated as <strong>${minRounds} starting rounds</strong> in the calculation. Each nine you post in the league replaces one of those starting rounds, oldest first. After ${minRounds} league nines, the handicap is based only on league play. In every case we take the average of your <strong>best ${best} differentials</strong> from the most recent <strong>${recent}</strong> rounds in that mix, then apply ${pct}%. A differential is strokes minus par for that nine. When you enter recent scores at sign-up, each score is assumed to be a <strong>par 36 nine</strong>.</p>
       <p>The commissioner can override any player’s 9-hole handicap. The ${pct}% allowance still applies to an override.</p>
+    </div>
+    <div class="panel how-block">
+      <h2>The Masters (18 holes)</h2>
+      <p>The final week is <strong>The Masters at Pebble Beach</strong>: a full <strong>18 holes</strong>, par 72, and <strong>double points</strong> (1,000 for the win). After the ${pct}% allowance, the 9-hole playing handicap is <strong>doubled</strong> so you receive twice as many strokes over 18 holes. The posted 18-hole card counts as <strong>two 9-hole differentials</strong> (front nine and back nine) in the handicap.</p>
     </div>
     <div class="panel how-block">
       <h2>Score entry window</h2>
@@ -668,10 +811,10 @@ function renderAdmin() {
   app.innerHTML = `
     <p class="kicker">Commissioner</p>
     <h1>League admin</h1>
-    <p class="lede">Set courses and weeks, manage teams and handicaps, and override locked scorecards. Example data can be removed in one click.</p>
+    <p class="lede">Open weeks, fix a week’s tees or hole handicapping if Trackman differs, manage teams and handicaps, and override locked scorecards. Demo data can be removed in one click.</p>
     ${alerts()}
     <div class="admin-tabs">
-      ${["weeks","courses","teams","players","settings"].map((t) => `<button data-tab="${t}" class="${tab===t?"active":""}">${t}</button>`).join("")}
+      ${["weeks","teams","players","settings"].map((t) => `<button data-tab="${t}" class="${tab===t?"active":""}">${t}</button>`).join("")}
     </div>
     <div id="admin-body">${adminBody(tab, a)}</div>
   `;
@@ -697,50 +840,34 @@ function adminBody(tab, a) {
         <div class="actions"><button class="btn" id="save-settings">Save settings</button></div>
       </div>
       <div class="panel">
-        <h2>Example data</h2>
-        <p class="muted">Sample teams, players, and weeks are labeled “Example” so you can try the app. Remove them before the real season starts.</p>
-        <button class="btn danger" id="wipe-example">Remove all example data</button>
+        <h2>Demo data</h2>
+        <p class="muted">Made-up teams and scorecards are labeled “Demo” so you can preview standings and score entry. They do not include real player accounts. Remove them before the real season starts. Official courses and week dates are left in place.</p>
+        <button class="btn danger" id="wipe-example">Remove demo data</button>
       </div>
-    `;
-  }
-  if (tab === "courses") {
-    return `
-      <div class="panel">
-        <h2>New course</h2>
-        <div class="row">
-          <div class="field"><label>Course name</label><input id="c-name" placeholder="Harbor Oaks (sim)" /></div>
-          <div class="field"><label>Holes</label>
-            <select id="c-count"><option value="9">9 holes</option><option value="18">18 holes</option></select>
-          </div>
-        </div>
-        <div class="hole-editor" id="c-holes">${holeEditor(defaultHoles(9))}</div>
-        <div class="actions"><button class="btn" id="add-course">Save course</button></div>
-      </div>
-      ${(a.courses || []).map((c) => `
-        <div class="panel">
-          <h3>${esc(c.name)} ${c.isExample || c.is_example ? `<span class="pill">Example</span>` : ""} · ${(c.holes||[]).length} holes</h3>
-          <p class="muted">Par ${ (c.holes||[]).reduce((s,h)=>s+Number(h.par||0),0) }</p>
-        </div>
-      `).join("")}
     `;
   }
   if (tab === "weeks") {
-    const courses = a.courses || [];
+    const courses = (state.data?.courses || a.courses || []);
+    const weeks = (state.data?.weeks || a.weeks || []);
     return `
       <div class="panel">
         <h2>Open a week</h2>
         <div class="grid-2">
           <div class="field"><label>Label</label><input id="w-label" placeholder="Week 1" /></div>
-          <div class="field"><label>Opens (date)</label><input id="w-open" placeholder="2026-12-07" /></div>
+          <div class="field"><label>Opens (date)</label><input id="w-open" placeholder="2027-01-04" /></div>
           <div class="field"><label>Course</label>
             <select id="w-course">${courses.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>
           </div>
-          <div class="field"><label>Nine</label>
+          <div class="field"><label>Holes</label>
             <select id="w-side">
               <option value="nine">9-hole course / first 9</option>
               <option value="front">Front 9</option>
               <option value="back">Back 9</option>
+              <option value="18">Full 18</option>
             </select>
+          </div>
+          <div class="field"><label>Tees</label>
+            <select id="w-new-tee"></select>
           </div>
           <div class="field">
             <label>The Masters (double points)</label>
@@ -752,21 +879,10 @@ function adminBody(tab, a) {
         </div>
         <div class="actions"><button class="btn" id="add-week">Create week</button></div>
       </div>
-      ${(a.weeks || state.data.weeks || []).map((w) => `
-        <div class="panel">
-          <h3>${esc(w.label)} · ${esc(w.courseName || w.course_name || "")} · ${sideLabel(w.side)} ${w.isMasters || w.is_masters ? `<span class="pill">Masters</span>` : ""}</h3>
-          <p>Opens ${esc(formatWhen(w.opensAt || w.opens_at))} ${statusPill(w.status)} ${w.isExample || w.is_example ? `<span class="pill">Example</span>` : ""}</p>
-          <div class="actions">
-            <button class="btn secondary" data-lock="${w.id}" data-mode="locked">Lock now</button>
-            <button class="btn secondary" data-lock="${w.id}" data-mode="open">Keep open</button>
-            <button class="btn secondary" data-lock="${w.id}" data-mode="">Follow window</button>
-            <button class="btn secondary" data-masters="${w.id}" data-on="${w.isMasters || w.is_masters ? "0" : "1"}">${w.isMasters || w.is_masters ? "Make regular week" : "Mark as The Masters"}</button>
-          </div>
-        </div>
-      `).join("")}
+      ${weeks.map((w) => weekEditorPanel(w, courses)).join("")}
     `;
   }
-  if (tab === "teams") {
+    if (tab === "teams") {
     return `
       <div class="panel">
         <h2>Add a team</h2>
@@ -780,7 +896,7 @@ function adminBody(tab, a) {
         <tbody>
           ${(a.teams || []).map((t) => `
             <tr>
-              <td>${esc(t.name)} ${t.is_example ? `<span class="pill">Example</span>` : ""}</td>
+              <td>${esc(t.name)} ${demoPill(t)}</td>
               <td>${(t.players||[]).map((p)=>esc(p.name)).join(", ") || "—"}</td>
               <td><code>${esc(t.joinCode || t.join_code)}</code></td>
               <td>
@@ -800,7 +916,7 @@ function adminBody(tab, a) {
         <tbody>
           ${(a.players || []).map((p) => `
             <tr>
-              <td>${esc(p.name)} ${p.role === "commissioner" ? `<span class="pill">Admin</span>` : ""} ${p.isExample ? `<span class="pill">Example</span>` : ""}</td>
+              <td>${esc(p.name)} ${p.role === "commissioner" ? `<span class="pill">Admin</span>` : ""}${demoPill(p)}</td>
               <td>@${esc(p.username || "")}${p.mustReset ? ' <span class="pill">Reset pending</span>' : ""}</td>
               <td>
                 <select data-team-of="${p.id}">
@@ -846,6 +962,63 @@ function readHoleEditor(root, count) {
   return holes;
 }
 
+function weekEditorPanel(w, courses) {
+  const course = courses.find((c) => c.id === (w.courseId || w.course_id)) || {};
+  const tees = course.tees || [];
+  const teeName = w.teeName || course.defaultTee || "";
+  const holes = w.nine || [];
+  return `
+    <div class="panel week-editor" data-week-editor="${w.id}">
+      <h3>${esc(w.label)} · ${esc(w.courseName || w.course_name || course.name || "")} · ${sideLabel(w.side)} ${w.isMasters || w.is_masters ? `<span class="pill">Masters</span>` : ""}${demoPill(w)}</h3>
+      <p>Opens ${esc(formatWhen(w.opensAt || w.opens_at))} ${statusPill(w.status)} · Par ${w.par ?? ""} · ${teeBlurb(w) || "No tee selected"}</p>
+      ${w.verificationNote ? `<p class="muted">${esc(w.verificationNote)}</p>` : ""}
+      <div class="row" style="align-items:flex-end">
+        <div class="field">
+          <label>Tees for this week</label>
+          <select data-week-tee="${w.id}">
+            ${tees.map((t) => `<option value="${esc(t.name)}" ${t.name === teeName ? "selected" : ""}>${esc(t.name)}${t.total ? ` · ${Number(t.total).toLocaleString("en-US")} yards` : ""}</option>`).join("") || `<option value="">No tee sets on file</option>`}
+          </select>
+        </div>
+      </div>
+      <div class="hole-editor" style="margin-top:12px">
+        <table>
+          <thead>
+            <tr><th></th>${holes.map((h) => `<th>H${h.number ?? ""}</th>`).join("")}</tr>
+          </thead>
+          <tbody>
+            <tr><td>Yards</td>${holes.map((h) => `<td class="num muted">${h.yards ?? "—"}</td>`).join("")}</tr>
+            <tr><td>Par</td>${holes.map((h, i) => `<td><input data-par="${i}" data-hole-no="${h.number ?? i+1}" value="${h.par ?? ""}" /></td>`).join("")}</tr>
+            <tr><td>SI</td>${holes.map((h, i) => `<td><input data-si="${i}" data-hole-no="${h.number ?? i+1}" value="${h.si ?? ""}" /></td>`).join("")}</tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="actions">
+        <button class="btn" data-save-card="${w.id}">Save tees and scorecard</button>
+        <button class="btn secondary" data-lock="${w.id}" data-mode="locked">Lock now</button>
+        <button class="btn secondary" data-lock="${w.id}" data-mode="open">Keep open</button>
+        <button class="btn secondary" data-lock="${w.id}" data-mode="">Follow window</button>
+        <button class="btn secondary" data-masters="${w.id}" data-on="${w.isMasters || w.is_masters ? "0" : "1"}">${w.isMasters || w.is_masters ? "Make regular week" : "Mark as The Masters"}</button>
+      </div>
+    </div>
+  `;
+}
+
+function readWeekOverrides(root, week, courses) {
+  const course = courses.find((c) => c.id === week.courseId) || {};
+  const base = (course.holes || []).map((h, i) => ({ number: h.number || i + 1, par: h.par, si: h.si }));
+  const overrides = {};
+  root.querySelectorAll("input[data-par]").forEach((inp) => {
+    const holeNo = Number(inp.dataset.holeNo);
+    const orig = base.find((h) => h.number === holeNo) || (week.nine || [])[Number(inp.dataset.par)] || {};
+    const par = Number(inp.value);
+    const siInp = root.querySelector(`input[data-si][data-hole-no="${holeNo}"]`);
+    const si = Number(siInp?.value);
+    const changed = (Number.isFinite(par) && par !== Number(orig.par)) || (Number.isFinite(si) && si !== Number(orig.si));
+    if (changed) overrides[holeNo] = { par, si };
+  });
+  return Object.keys(overrides).length ? overrides : null;
+}
+
 function bindAdmin(tab, a) {
   const bind = async (id, fn) => {
     const el = document.getElementById(id);
@@ -866,24 +1039,28 @@ function bindAdmin(tab, a) {
     entryDays: Number(document.getElementById("s-entry").value),
   }));
   bind("wipe-example", async () => {
-    if (!confirm("Remove all example teams, players, courses, and weeks?")) return;
+    if (!confirm("Remove all demo teams, players, and their scorecards? Official courses and the season schedule will stay.")) return;
     await api.removeExampleData();
   });
-  const countSel = document.getElementById("c-count");
-  if (countSel) {
-    countSel.onchange = () => {
-      document.getElementById("c-holes").innerHTML = holeEditor(defaultHoles(Number(countSel.value)));
-    };
+  const courseSel = document.getElementById("w-course");
+  const newTee = document.getElementById("w-new-tee");
+  const fillNewTee = () => {
+    if (!courseSel || !newTee) return;
+    const courses = state.data?.courses || a.courses || [];
+    const c = courses.find((x) => x.id === courseSel.value);
+    const tees = c?.tees || [];
+    newTee.innerHTML = tees.map((t) => `<option value="${esc(t.name)}" ${t.name === c.defaultTee ? "selected" : ""}>${esc(t.name)}${t.total ? ` · ${Number(t.total).toLocaleString("en-US")} yd` : ""}</option>`).join("") || `<option value="">Default</option>`;
+  };
+  if (courseSel) {
+    courseSel.onchange = fillNewTee;
+    fillNewTee();
   }
-  bind("add-course", () => api.createCourse({
-    name: document.getElementById("c-name").value.trim(),
-    holes: readHoleEditor(document.getElementById("c-holes"), Number(document.getElementById("c-count").value)),
-  }));
   bind("add-week", () => api.createWeek({
     label: document.getElementById("w-label").value.trim(),
     opensAt: document.getElementById("w-open").value.trim(),
     courseId: document.getElementById("w-course").value,
     side: document.getElementById("w-side").value,
+    teeName: document.getElementById("w-new-tee")?.value || null,
     isMasters: document.getElementById("w-masters").value === "yes",
   }));
   bind("add-team", () => api.createTeamAdmin(document.getElementById("t-name").value.trim()));
@@ -893,6 +1070,21 @@ function bindAdmin(tab, a) {
         const on = b.dataset.on === "1";
         await api.updateWeek(b.dataset.masters, { isMasters: on });
         await refresh(); flash("ok", on ? "Marked as The Masters (double points)." : "Set back to a regular week."); render();
+      } catch (e) { flash("error", e.message); render(); }
+    };
+  });
+  app.querySelectorAll("[data-save-card]").forEach((b) => {
+    b.onclick = async () => {
+      const id = b.dataset.saveCard;
+      const panel = app.querySelector(`[data-week-editor="${id}"]`);
+      const weeks = state.data?.weeks || a.weeks || [];
+      const week = weeks.find((w) => w.id === id);
+      try {
+        await api.updateWeek(id, {
+          teeName: panel?.querySelector(`[data-week-tee="${id}"]`)?.value || null,
+          holeOverrides: readWeekOverrides(panel, week || {}, state.data?.courses || a.courses || []),
+        });
+        await refresh(); flash("ok", "Tee and scorecard saved. Stroke allocation and par will use this card."); render();
       } catch (e) { flash("error", e.message); render(); }
     };
   });
@@ -940,6 +1132,7 @@ function render() {
     app.innerHTML = `<div class="panel"><p>Loading the league…</p></div>`;
     return;
   }
+  if (state.view === "schedule") return renderSchedule();
   if (state.view === "week") return renderWeek();
   if (state.view === "how") return renderHow();
   if (state.view === "signin") return renderAuth("signin");

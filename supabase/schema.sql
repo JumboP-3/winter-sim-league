@@ -38,16 +38,29 @@ create table if not exists public.courses (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   holes jsonb not null,
+  slug text,
+  location text,
+  tees jsonb,
+  default_tee text,
+  photo text,
+  photo_credit jsonb,
+  sources jsonb,
+  verification jsonb,
+  verification_note text,
   is_example boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+create unique index if not exists courses_slug_uq on public.courses (slug) where slug is not null;
 
 create table if not exists public.weeks (
   id uuid primary key default gen_random_uuid(),
   label text not null,
   opens_at timestamptz not null,
   course_id uuid not null references public.courses(id),
-  side text not null default 'nine' check (side in ('nine', 'front', 'back')),
+  side text not null default 'nine' check (side in ('nine', 'front', 'back', '18')),
+  tee_name text,
+  hole_overrides jsonb,
   lock_override text check (lock_override in ('locked', 'open')),
   is_masters boolean not null default false,
   is_example boolean not null default false,
@@ -278,6 +291,7 @@ begin
     'settings', (select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) from public.settings),
     'teams', (select coalesce(jsonb_agg(to_jsonb(t) || jsonb_build_object(
         'joinCode', t.join_code,
+        'isExample', t.is_example,
         'players', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name)), '[]'::jsonb)
                     from public.profiles p where p.team_id = t.id)
       ) order by t.name), '[]'::jsonb) from public.teams t),
@@ -286,10 +300,13 @@ begin
         'startingHandicap', p.starting_handicap, 'startingScores', p.starting_scores,
         'handicapOverride', p.handicap_override, 'mustReset', p.must_reset, 'isExample', p.is_example
       ) order by p.name), '[]'::jsonb) from public.profiles p),
-    'courses', (select coalesce(jsonb_agg(to_jsonb(c) order by c.name), '[]'::jsonb) from public.courses c),
+    'courses', (select coalesce(jsonb_agg(to_jsonb(c) || jsonb_build_object(
+        'defaultTee', c.default_tee, 'photoCredit', c.photo_credit, 'verificationNote', c.verification_note
+      ) order by c.name), '[]'::jsonb) from public.courses c),
     'weeks', (select coalesce(jsonb_agg(to_jsonb(w) || jsonb_build_object(
         'opensAt', w.opens_at, 'courseId', w.course_id, 'courseName', c.name,
-        'lockOverride', w.lock_override, 'isExample', w.is_example
+        'lockOverride', w.lock_override, 'isExample', w.is_example,
+        'isMasters', w.is_masters, 'teeName', w.tee_name, 'holeOverrides', w.hole_overrides
       ) order by w.opens_at), '[]'::jsonb)
       from public.weeks w join public.courses c on c.id = w.course_id)
   );
@@ -341,20 +358,26 @@ declare rec public.weeks;
   opens timestamptz;
 begin
   if not public.is_commissioner() then raise exception 'Commissioner access required.'; end if;
-  if (week->>'opensAt') ~ '^\d{4}-\d{2}-\d{2}$' then
-    opens := ((week->>'opensAt') || ' 00:00:00-05')::timestamptz;
-  else
-    opens := coalesce((week->>'opensAt')::timestamptz, now());
+  if week ? 'opensAt' and nullif(week->>'opensAt', '') is not null then
+    if (week->>'opensAt') ~ '^\d{4}-\d{2}-\d{2}$' then
+      opens := ((week->>'opensAt') || ' 00:00:00-05')::timestamptz;
+    else
+      opens := (week->>'opensAt')::timestamptz;
+    end if;
+  elsif week_id is null then
+    opens := now();
   end if;
   if week_id is null then
-    insert into public.weeks(label, opens_at, course_id, side, lock_override, is_masters)
+    insert into public.weeks(label, opens_at, course_id, side, lock_override, is_masters, tee_name, hole_overrides)
     values (
       week->>'label',
       opens,
       (week->>'courseId')::uuid,
       coalesce(week->>'side', 'nine'),
       week->>'lockOverride',
-      coalesce((week->>'isMasters')::boolean, false)
+      coalesce((week->>'isMasters')::boolean, false),
+      week->>'teeName',
+      case when week ? 'holeOverrides' then week->'holeOverrides' else null end
     )
     returning * into rec;
   else
@@ -370,6 +393,14 @@ begin
           is_masters = case
             when week ? 'isMasters' then coalesce((week->>'isMasters')::boolean, false)
             else is_masters
+          end,
+          tee_name = case
+            when week ? 'teeName' then week->>'teeName'
+            else tee_name
+          end,
+          hole_overrides = case
+            when week ? 'holeOverrides' then week->'holeOverrides'
+            else hole_overrides
           end
       where id = week_id
       returning * into rec;
@@ -466,13 +497,28 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare shift jsonb;
+  rec record;
 begin
   if not public.is_commissioner() then raise exception 'Commissioner access required.'; end if;
-  delete from public.scores where week_id in (select id from public.weeks where is_example)
-    or team_id in (select id from public.teams where is_example);
+  -- Restore official open dates if a demo preview shifted them.
+  select value into shift from public.settings where key = 'demoShiftOpens';
+  if shift is not null and jsonb_typeof(shift) = 'object' then
+    for rec in select key, value from jsonb_each_text(shift) loop
+      update public.weeks
+        set opens_at = rec.value::timestamptz
+        where id = rec.key::uuid and is_example = false;
+    end loop;
+    delete from public.settings where key = 'demoShiftOpens';
+  end if;
+  delete from public.scores
+    where week_id in (select id from public.weeks where is_example)
+       or team_id in (select id from public.teams where is_example);
   delete from public.weeks where is_example;
-  delete from auth.users where id in (select id from public.profiles where is_example);
-  delete from public.profiles where is_example;
+  -- Never delete the commissioner or any non-demo account.
+  delete from auth.users
+    where id in (select id from public.profiles where is_example and coalesce(role, 'player') <> 'commissioner');
+  delete from public.profiles where is_example and coalesce(role, 'player') <> 'commissioner';
   delete from public.teams where is_example;
   delete from public.courses where is_example
     and id not in (select course_id from public.weeks);

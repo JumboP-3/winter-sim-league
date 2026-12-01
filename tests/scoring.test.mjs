@@ -17,6 +17,10 @@ import {
   nineFromCourse,
   pointsForPlace,
   awardWeekPoints,
+  playedHoles,
+  applyHoleOverrides,
+  cardDifferentials,
+  teeYardTotal,
 } from "../src/scoring.mjs";
 
 const SI9 = [1, 3, 5, 7, 9, 2, 4, 6, 8];
@@ -277,5 +281,73 @@ describe("helpers", () => {
     assert.equal(nineFromCourse(course, "front")[0].si, 1);
     assert.equal(nineFromCourse(course, "back")[0].si, 10);
     assert.equal(nineFromCourse(course, "nine").length, 9);
+  });
+});
+
+
+describe("18-hole weeks and scorecards", () => {
+  it("doubles the rounded 9-hole playing handicap for 18 holes", () => {
+    assert.equal(playingHandicap(8), 8);
+    assert.equal(playingHandicap(8, 9), 8);
+    assert.equal(playingHandicap(8, 18), 16);
+    assert.equal(playingHandicap(10.4, 18), 20);
+  });
+
+  it("returns all 18 holes when the side is 18", () => {
+    const course = { holes: Array.from({ length: 18 }, (_, i) => ({ par: 4, si: i + 1 })) };
+    assert.equal(nineFromCourse(course, "18").length, 18);
+    assert.equal(nineFromCourse(course, "front").length, 9);
+  });
+
+  it("allocates a doubled handicap across an 18-hole card", () => {
+    const holes = Array.from({ length: 18 }, (_, i) => ({ par: 4, si: i + 1, p1: 4, p2: 5 }));
+    const scored = scoreBestBall(holes, 8, 0);
+    assert.equal(scored.p1Playing, 16);
+    assert.equal(scored.p2Playing, 0);
+    const strokes = scored.holes.map((h) => h.p1Strokes);
+    assert.equal(strokes.filter((n) => n === 1).length, 16);
+    assert.equal(strokes[16], 0); // SI 17
+    assert.equal(strokes[17], 0);
+  });
+
+  it("splits an 18-hole card into two 9-hole differentials", () => {
+    const holes = [
+      ...Array.from({ length: 9 }, () => ({ par: 4 })),
+      ...Array.from({ length: 9 }, () => ({ par: 4 })),
+    ];
+    const scores = [4,4,4,4,4,4,4,4,5,  5,5,5,4,4,4,4,4,4];
+    // front +1, back +3
+    assert.deepEqual(cardDifferentials(holes, scores), [1, 3]);
+    assert.deepEqual(cardDifferentials(holes.slice(0, 9), scores.slice(0, 9)), [1]);
+    assert.deepEqual(cardDifferentials(holes, scores.slice(0, 17)), []);
+  });
+
+  it("applies commissioner par and SI overrides", () => {
+    const holes = Array.from({ length: 9 }, (_, i) => ({ par: 4, si: i + 1 }));
+    const next = applyHoleOverrides(holes, { 5: { par: 5, si: 1 } });
+    assert.equal(next[4].par, 5);
+    assert.equal(next[4].si, 1);
+    assert.equal(next[0].par, 4);
+  });
+
+  it("attaches selected tee yardages and uses 18-hole SI on a front nine", () => {
+    // St Andrews front: SI 10,6,16,8,2,12,4,14,18 — hardest is hole 5 (SI 2)
+    const sis = [10, 6, 16, 8, 2, 12, 4, 14, 18, 15, 7, 3, 11, 1, 9, 13, 5, 17];
+    const yards = Array.from({ length: 18 }, (_, i) => 300 + i);
+    const course = {
+      holes: sis.map((si, i) => ({ par: 4, si })),
+      tees: [{ name: "Blue", yards, total: yards.reduce((a, b) => a + b, 0) }],
+      defaultTee: "Blue",
+    };
+    const played = playedHoles(course, { side: "front", teeName: "Blue" });
+    assert.equal(played.length, 9);
+    assert.equal(played[0].yards, 300);
+    assert.equal(played[4].si, 2);
+    const scored = scoreBestBall(played.map((h) => ({ ...h, p1: 4 })), 2, 0);
+    // 2 strokes on the two hardest of this nine: SI 2 (hole 5) and SI 4 (hole 7)
+    assert.equal(scored.holes[4].p1Strokes, 1);
+    assert.equal(scored.holes[6].p1Strokes, 1);
+    assert.equal(scored.holes[0].p1Strokes, 0);
+    assert.equal(teeYardTotal(course.tees[0], "front"), yards.slice(0, 9).reduce((a, b) => a + b, 0));
   });
 });

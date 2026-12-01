@@ -63,29 +63,20 @@ button { cursor: pointer; }
   min-width: 0;
 }
 .logo-slot {
-  width: 48px;
-  height: 48px;
-  border: 1px solid rgba(255,255,255,0.35);
-  background: #111;
+  width: 52px;
+  height: 52px;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 48px;
+  flex: 0 0 52px;
   position: relative;
+  overflow: visible;
 }
-.logo-slot::after {
-  content: "Logo";
-  font-size: 9px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgba(255,255,255,0.45);
-}
-.logo-slot.has-logo {
-  border-color: rgba(255,255,255,0.18);
-  background: #0a0a0a;
-  overflow: hidden;
-}
-.logo-slot.has-logo::after { display: none; }
+.logo-slot::after { content: none; }
 .logo-slot img {
   display: none;
   width: 100%;
@@ -93,6 +84,10 @@ button { cursor: pointer; }
   object-fit: contain;
   position: absolute;
   inset: 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
 }
 .logo-slot.has-logo img { display: block; }
 .script {
@@ -323,3 +318,80 @@ table.sheet .rank { font-family: var(--serif); font-weight: 700; font-size: 18px
 .hole-editor table { width: 100%; border-collapse: collapse; }
 .hole-editor th, .hole-editor td { padding: 4px; text-align: center; }
 .hole-editor input { width: 52px; text-align: center; padding: 6px 2px; border: 1px solid var(--line); }
+
+.nav-logout {
+  appearance: none;
+  flex: 0 0 auto;
+  color: var(--white);
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.45);
+  padding: 6px 12px;
+  margin: 4px 0 4px 6px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+}
+.nav-logout:hover, .nav-logout:focus {
+  background: var(--red);
+  border-color: var(--red);
+  color: var(--white);
+  outline: none;
+}
+
+.schedule-grid {
+  display: grid;
+  gap: 22px;
+}
+.schedule-card h2 { margin-bottom: 6px; }
+.schedule-card .course-photo {
+  margin: 0 0 16px;
+  background: var(--black);
+  overflow: hidden;
+}
+.schedule-card .course-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+}
+.schedule-card .course-photo figcaption,
+.schedule-credits-note,
+.credit-links {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 8px 2px 0;
+  white-space: normal;
+}
+.schedule-card .course-photo figcaption a,
+.credit-links a { color: inherit; }
+.course-photo.placeholder {
+  aspect-ratio: 16 / 10;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 22px;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(200,16,46,0.35), transparent 45%),
+    linear-gradient(160deg, #1a1a1a 0%, #0a0a0a 60%);
+  color: var(--white);
+}
+.course-photo.placeholder .kicker { color: rgba(255,255,255,0.7); }
+.course-photo.placeholder strong {
+  font-family: var(--serif);
+  font-size: 28px;
+  line-height: 1.1;
+}
+.schedule-card-table { margin-top: 8px; }
+.schedule-card-table table.sheet { font-size: 13px; }
+.score-nine-h { margin: 18px 0 8px; }
+.score-grid .meta-row td { color: var(--muted); font-size: 13px; background: var(--paper); }
+
+@media (max-width: 640px) {
+  .masthead-inner { padding: 12px 14px 10px; }
+  .nav a, .nav-logout { font-size: 11px; padding: 7px 8px; margin-left: 0; }
+  .nav { width: 100%; }
+}
