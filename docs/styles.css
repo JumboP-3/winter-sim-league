@@ -281,6 +281,33 @@ table.sheet .rank { font-family: var(--serif); font-weight: 700; font-size: 18px
 }
 .score-grid .hole-h { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .score-grid .team-row td { font-weight: 600; background: var(--paper); }
+.score-grid .par-cell { white-space: nowrap; }
+.player-tone { font-weight: 600; }
+.player-p1, .stroke-mark.stroke-p1 { color: var(--red); }
+.player-p2, .stroke-mark.stroke-p2 { color: var(--black); }
+.stroke-marks {
+  display: inline-block;
+  margin-left: 2px;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+.stroke-mark {
+  font-weight: 700;
+  font-size: 13px;
+  margin-left: 1px;
+  letter-spacing: 0;
+}
+.stroke-legend {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.posted-card { margin-top: 14px; }
+.posted-card summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
 
 .week-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
 .week-tabs button {

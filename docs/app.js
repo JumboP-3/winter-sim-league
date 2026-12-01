@@ -1,5 +1,6 @@
-import { createApi, isConfigured, usesSupabase } from "./api.js?v=fb79770-20261201T155053Z";
-import { formatToPar, formatWhen, formatPoints } from "./state.js?v=fb79770-20261201T155053Z";
+import { createApi, isConfigured, usesSupabase } from "./api.js?v=910118f-20261201T155639Z";
+import { formatToPar, formatWhen, formatPoints } from "./state.js?v=910118f-20261201T155639Z";
+import { playingHandicap, strokesOnHole } from "./scoring.js?v=910118f-20261201T155639Z";
 
 const config = window.LEAGUE_CONFIG || {};
 const api = createApi(config);
@@ -399,6 +400,7 @@ function renderWeek() {
       <div>${statusPill(week.status)} <span class="muted">Entry window closes ${esc(formatWhen(week.status?.deadline, d.settings.timezone))}.</span></div>
     </div></div>` : ""}
     ${canEnter && week ? renderEntryForm(week, myCard) : !state.user && week ? `<div class="notice">Sign in to enter your team’s scores while the window is open. Standings stay public.</div>` : ""}
+    ${week && state.user && !canEnter && myCard && !myCard.missed ? `<div class="panel"><h2>${esc(myCard.teamName || "Your team")} scorecard</h2>${scoreTable(week, myCard, false)}</div>` : ""}
     ${week ? renderField(week) : ""}
   `;
   app.querySelectorAll("[data-week]").forEach((btn) => {
@@ -425,13 +427,58 @@ function renderEntryForm(week, card) {
   `;
 }
 
+function weekPlayingHcp(player, holeCount) {
+  if (!player) return 0;
+  // Use the 9-hole index when we have it, then apply the 18-hole doubling.
+  // Do not pass an already-doubled playing handicap back through playingHandicap.
+  if (player.handicap != null && Number.isFinite(Number(player.handicap))) {
+    return playingHandicap(Number(player.handicap), holeCount);
+  }
+  if (player.playing != null && Number.isFinite(Number(player.playing))) {
+    return Number(player.playing);
+  }
+  return 0;
+}
+
+function playerTone(player, slot) {
+  if (!player) return "";
+  return `<span class="player-tone player-p${slot}">${esc(player.name)}</span>`;
+}
+
+function strokeLegend(p1, p2) {
+  const names = [p1, p2].filter(Boolean).map((p, i) => playerTone(p, i + 1));
+  if (!names.length) return "";
+  return `<p class="stroke-legend">Asterisks next to par are handicap strokes (* one, ** two): ${names.join(" · ")}.</p>`;
+}
+
+function parStrokeCell(week, hole, p1, p2) {
+  const all = week.nine || [];
+  const sis = all.map((h) => h.si);
+  const holeCount = all.length;
+  const marks = [];
+  const labels = [];
+  [[p1, 1], [p2, 2]].forEach(([player, slot]) => {
+    if (!player) return;
+    const n = strokesOnHole(weekPlayingHcp(player, holeCount), hole.si, sis);
+    if (!Number.isFinite(n) || n <= 0) return;
+    const stars = "*".repeat(Math.min(Math.round(n), 4));
+    const label = n === 1 ? `${player.name}: 1 stroke` : `${player.name}: ${n} strokes`;
+    labels.push(label);
+    marks.push(`<span class="stroke-mark stroke-p${slot}" title="${esc(label)}" aria-label="${esc(label)}">${stars}</span>`);
+  });
+  const title = labels.join("; ");
+  return `<td class="num par-cell">${hole.par ?? ""}${marks.length ? `<span class="stroke-marks"${title ? ` title="${esc(title)}"` : ""}>${marks.join("")}</span>` : ""}</td>`;
+}
+
 function scoreTable(week, card, editable) {
   const holes = week.nine || [];
-  if (holes.length === 18) {
-    return scoreTableBlock(week, card, editable, holes.slice(0, 9), 0, "Front 9")
-      + scoreTableBlock(week, card, editable, holes.slice(9, 18), 9, "Back 9");
-  }
-  return scoreTableBlock(week, card, editable, holes, 0, null);
+  const p1 = card.players?.[0];
+  const p2 = card.players?.[1];
+  const tables = holes.length === 18
+    ? scoreTableBlock(week, card, editable, holes.slice(0, 9), 0, "Front 9")
+      + scoreTableBlock(week, card, editable, holes.slice(9, 18), 9, "Back 9")
+    : scoreTableBlock(week, card, editable, holes, 0, null);
+  return `${tables}${strokeLegend(p1, p2)}`;
 }
 
 function scoreTableBlock(week, card, editable, holes, offset, heading) {
@@ -462,10 +509,10 @@ function scoreTableBlock(week, card, editable, holes, offset, heading) {
         </thead>
         <tbody>
           ${hasYards ? `<tr class="meta-row"><td>Yards</td>${holes.map((h) => `<td class="num">${h.yards ?? "—"}</td>`).join("")}<td class="num">${nineYards ?? "—"}</td>${heading ? "" : "<td></td>"}</tr>` : ""}
-          <tr class="meta-row"><td>Par</td>${holes.map((h) => `<td class="num">${h.par ?? ""}</td>`).join("")}<td class="num">${ninePar}</td>${heading ? "" : "<td></td>"}</tr>
+          <tr class="meta-row"><td>Par</td>${holes.map((h) => parStrokeCell(week, h, p1, p2)).join("")}<td class="num">${ninePar}</td>${heading ? "" : "<td></td>"}</tr>
           <tr class="meta-row"><td>SI</td>${holes.map((h) => `<td class="num">${h.si ?? ""}</td>`).join("")}<td></td>${heading ? "" : "<td></td>"}</tr>
-          ${p1 ? `<tr><td>${esc(p1.name)} <span class="muted">Hcp ${p1.playing ?? p1.handicap ?? ""}</span></td>${holes.map((_, i) => cell(p1, offset + i)).join("")}<td class="num"></td>${heading ? "" : "<td></td>"}</tr>` : ""}
-          ${p2 ? `<tr><td>${esc(p2.name)} <span class="muted">Hcp ${p2.playing ?? p2.handicap ?? ""}</span></td>${holes.map((_, i) => cell(p2, offset + i)).join("")}<td class="num"></td>${heading ? "" : "<td></td>"}</tr>` : ""}
+          ${p1 ? `<tr><td>${playerTone(p1, 1)} <span class="muted">Hcp ${p1.playing ?? p1.handicap ?? ""}</span></td>${holes.map((_, i) => cell(p1, offset + i)).join("")}<td class="num"></td>${heading ? "" : "<td></td>"}</tr>` : ""}
+          ${p2 ? `<tr><td>${playerTone(p2, 2)} <span class="muted">Hcp ${p2.playing ?? p2.handicap ?? ""}</span></td>${holes.map((_, i) => cell(p2, offset + i)).join("")}<td class="num"></td>${heading ? "" : "<td></td>"}</tr>` : ""}
           <tr class="team-row"><td>Team gross</td>${sliceRes.map((h) => `<td class="num">${h.teamGross ?? "—"}</td>`).join("")}<td class="num">${heading ? "—" : (card.result?.teamGross ?? "—")}</td>${heading ? "" : `<td class="num ${parClass(card.result?.grossToPar)}">${esc(formatToPar(card.result?.grossToPar))}</td>`}</tr>
           <tr class="team-row"><td>Team net</td>${sliceRes.map((h) => `<td class="num">${h.teamNet ?? "—"}</td>`).join("")}<td class="num">${heading ? "—" : (card.result?.teamNet ?? "—")}</td>${heading ? "" : `<td class="num ${parClass(card.result?.netToPar)}">${esc(formatToPar(card.result?.netToPar))}</td>`}</tr>
         </tbody>
@@ -522,6 +569,12 @@ function renderField(week) {
           </tbody>
         </table>
       </div>
+      ${[...cards].filter((c) => !c.missed).sort((a, b) => (a.place ?? 999) - (b.place ?? 999) || String(a.teamName||"").localeCompare(String(b.teamName||""))).map((c) => `
+        <details class="posted-card">
+          <summary>${esc(c.teamName)} scorecard</summary>
+          ${scoreTable(week, c, false)}
+        </details>
+      `).join("")}
     </div>
   `;
 }
