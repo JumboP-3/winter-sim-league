@@ -78,40 +78,55 @@ export function computeLeagueHandicap(differentials, settings = DEFAULT_SETTINGS
   return round1(avg);
 }
 
-/**
- * Effective 9-hole handicap after the 80% (or settings) allowance.
- * Commissioner override wins, then the sign-up/starting handicap until
- * `minLeagueRounds` league nines are posted, then the computed league handicap.
- * The allowance is applied to whichever source is used, including an override.
- */
-export function effectiveHandicap(
-  { override, computed, starting, leagueRounds = 0 } = {},
-  settings = DEFAULT_SETTINGS,
-) {
-  const minRounds = settings.minLeagueRounds ?? DEFAULT_SETTINGS.minLeagueRounds;
-  const pct = settings.allowancePercent ?? DEFAULT_SETTINGS.allowancePercent;
-  let raw = null;
-  if (override != null && Number.isFinite(Number(override))) {
-    raw = Number(override);
-  } else if ((leagueRounds | 0) >= (minRounds | 0) && computed != null && Number.isFinite(Number(computed))) {
-    raw = Number(computed);
-  } else if (starting != null && Number.isFinite(Number(starting))) {
-    raw = Number(starting);
-  } else if (computed != null && Number.isFinite(Number(computed))) {
-    raw = Number(computed);
-  } else {
-    return 0;
-  }
-  const allowed = applyAllowance(raw, pct);
-  return allowed == null ? 0 : allowed;
+/** How many starting-handicap "phantom" rounds to seed the window with. Adjustable via settings. */
+export function phantomCount(settings = DEFAULT_SETTINGS) {
+  const n = settings.phantomRounds ?? settings.minLeagueRounds ?? DEFAULT_SETTINGS.minLeagueRounds;
+  return Math.max(0, n | 0);
 }
 
-export function handicapSource({ override, computed, starting, leagueRounds = 0 }, settings = DEFAULT_SETTINGS) {
-  const minRounds = settings.minLeagueRounds ?? DEFAULT_SETTINGS.minLeagueRounds;
+/**
+ * The starting 9-hole handicap is treated as `phantomCount` identical differentials
+ * (oldest first). Each posted league differential replaces the oldest remaining
+ * phantom. After that many league rounds, the window is fully league-based.
+ */
+export function blendedDifferentials(starting, league = [], settings = DEFAULT_SETTINGS) {
+  const count = phantomCount(settings);
+  const rounds = (league || []).filter((d) => Number.isFinite(d));
+  const start = starting != null && Number.isFinite(Number(starting)) ? Number(starting) : null;
+  const phantomsLeft = start == null ? 0 : Math.max(0, count - rounds.length);
+  const phantoms = start == null ? [] : Array(phantomsLeft).fill(start);
+  return [...phantoms, ...rounds];
+}
+
+/**
+ * Effective 9-hole handicap after the 80% (or settings) allowance.
+ * Commissioner override wins. Otherwise the starting handicap is blended in as
+ * phantom differentials (see blendedDifferentials), then best-of-recent is taken
+ * and the allowance is applied. The allowance also applies to an override.
+ *
+ * Pass `{ override, starting, league }` where `league` is posted league differentials.
+ */
+export function effectiveHandicap(
+  { override, starting, league = [] } = {},
+  settings = DEFAULT_SETTINGS,
+) {
+  const pct = settings.allowancePercent ?? DEFAULT_SETTINGS.allowancePercent;
+  if (override != null && Number.isFinite(Number(override))) {
+    return applyAllowance(Number(override), pct) ?? 0;
+  }
+  const raw = computeLeagueHandicap(blendedDifferentials(starting, league, settings), settings);
+  if (raw == null) return 0;
+  return applyAllowance(raw, pct) ?? 0;
+}
+
+export function handicapSource({ override, starting, league = [] } = {}, settings = DEFAULT_SETTINGS) {
   if (override != null && Number.isFinite(Number(override))) return "override";
-  if ((leagueRounds | 0) >= (minRounds | 0) && computed != null && Number.isFinite(Number(computed))) return "league";
-  if (starting != null && Number.isFinite(Number(starting))) return "starting";
-  if (computed != null && Number.isFinite(Number(computed))) return "league";
+  const rounds = (league || []).filter((d) => Number.isFinite(d));
+  const start = starting != null && Number.isFinite(Number(starting)) ? Number(starting) : null;
+  const left = start == null ? 0 : Math.max(0, phantomCount(settings) - rounds.length);
+  if (rounds.length && left > 0) return "blended";
+  if (rounds.length && left === 0) return "league";
+  if (start != null) return "starting";
   return "zero";
 }
 

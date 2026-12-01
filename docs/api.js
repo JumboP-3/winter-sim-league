@@ -142,11 +142,7 @@ function supabaseApi(config) {
       if (t) team = { id: t.id, name: t.name, joinCode: t.join_code, players: (mates || []).map((m) => ({ id: m.id, name: m.name })) };
     }
     const state = await loadState();
-    const hcp = (state.standings.find((s) => s.players.some((p) => p.id === profile.id))
-      ?.players.find((p) => p.id === profile.id));
-    // Rebuild personal handicap from state helpers
-    const settings = state.settings;
-    const players = []; // filled below via admin-less public data
+    const hcp = state.handicaps?.[profile.id] || null;
     return {
       user: {
         id: profile.id,
@@ -160,7 +156,7 @@ function supabaseApi(config) {
         startingHandicap: profile.starting_handicap,
         startingScores: profile.starting_scores || [],
         handicapOverride: profile.handicap_override,
-        handicap: hcp ? { value: hcp.handicap, playing: hcp.playing } : null,
+        handicap: hcp,
       },
     };
   }
@@ -240,7 +236,13 @@ function supabaseApi(config) {
     async adminState() {
       const { data, error } = await sb.rpc("admin_state");
       if (error) throw new Error(error.message);
-      return data;
+      const state = await loadState();
+      const hcps = state.handicaps || {};
+      const players = (data.players || []).map((p) => ({
+        ...p,
+        handicap: hcps[p.id] || null,
+      }));
+      return { ...data, players };
     },
     async saveSettings(body) {
       const { error } = await sb.rpc("admin_save_settings", { patch: body });

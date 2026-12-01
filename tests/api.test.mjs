@@ -90,6 +90,10 @@ describe("local API", () => {
     assert.equal(signup.status, 201, signup.data?.error);
     assert.equal(signup.data.user.team.name, "Test Birds");
     assert.ok(signup.data.user.team.joinCode);
+    assert.equal(signup.data.user.startingHandicap, 6);
+    assert.equal(signup.data.user.handicap.raw, 6);
+    assert.equal(signup.data.user.handicap.value, 4.8);
+    assert.equal(signup.data.user.handicap.playing, 5);
 
     const partner = await req("POST", "/api/signup", {
       name: "Partner Bird",

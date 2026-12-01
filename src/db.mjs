@@ -4,8 +4,10 @@ import path from "node:path";
 import {
   DEFAULT_SETTINGS,
   computeLeagueHandicap,
+  blendedDifferentials,
   effectiveHandicap,
   handicapSource,
+  phantomCount,
   scoreBestBall,
   weekEntryStatus,
   seasonTotal,
@@ -433,25 +435,28 @@ export function playerHandicaps(db, settings) {
       const gross = entry.holes.reduce((sum, h) => sum + Number(h), 0);
       league.push(gross - week.par);
     }
-    const computed = computeLeagueHandicap(league, settings);
     const derivedStarting = u.starting_handicap != null && Number.isFinite(Number(u.starting_handicap))
       ? Number(u.starting_handicap)
       : computeLeagueHandicap(seed, settings);
     const args = {
       override: u.handicap_override,
-      computed,
       starting: derivedStarting,
-      leagueRounds: league.length,
+      league,
     };
+    const diffs = blendedDifferentials(derivedStarting, league, settings);
+    const raw = computeLeagueHandicap(diffs, settings);
     const value = effectiveHandicap(args, settings);
+    const phantomsLeft = derivedStarting == null ? 0 : Math.max(0, phantomCount(settings) - league.length);
     map[u.id] = {
       value,
-      computed,
+      raw,
+      computed: computeLeagueHandicap(league, settings),
       starting: derivedStarting,
       override: u.handicap_override,
       source: handicapSource(args, settings),
       leagueRounds: league.length,
-      differentials: league,
+      phantomsLeft,
+      differentials: diffs,
       playing: Math.round(value),
     };
   }
@@ -621,6 +626,7 @@ export function publicState(db, now = new Date()) {
       seats: t.players.length,
     })),
     standings,
+    handicaps: hcps,
     openedWeekCount: opened.length,
     serverTime: now.toISOString(),
   };

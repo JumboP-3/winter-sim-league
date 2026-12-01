@@ -388,8 +388,8 @@ function renderHow() {
     <div class="panel how-block">
       <h2>Handicaps</h2>
       <p>All handicaps in this league are <strong>9-hole handicaps</strong>. If you keep an 18-hole handicap, enter half of that number. Only provide a handicap if you keep it regularly through a league, GHIN, 18Birdies, or a similar app.</p>
-      <p>Everyone plays off <strong>${pct}%</strong> of their 9-hole handicap, whether that number came from sign-up or was calculated later. Playing handicap is that result rounded to the nearest stroke. Strokes fall on the hardest holes of the nine being played (stroke index). If the handicap is more than 9, the hardest holes get a second stroke.</p>
-      <p>The handicap you enter at sign-up (or the one built from your recent 9-hole scores) stays in place until you have posted at least <strong>${minRounds} nine-hole league rounds</strong>. After that it switches to the average of your <strong>best ${best} differentials</strong> from your most recent <strong>${recent}</strong> league nines, still at ${pct}%. A differential is strokes minus par for that nine. When you enter recent scores at sign-up, each score is assumed to be a <strong>par 36 nine</strong>.</p>
+      <p>Everyone plays off <strong>${pct}%</strong> of their 9-hole handicap. Playing handicap is that result rounded to the nearest stroke. Strokes fall on the hardest holes of the nine being played (stroke index). If the handicap is more than 9, the hardest holes get a second stroke.</p>
+      <p>The handicap you enter at sign-up (or the one built from your recent 9-hole scores) is treated as <strong>${minRounds} starting rounds</strong> in the calculation. Each nine you post in the league replaces one of those starting rounds, oldest first. After ${minRounds} league nines, the handicap is based only on league play. In every case we take the average of your <strong>best ${best} differentials</strong> from the most recent <strong>${recent}</strong> rounds in that mix, then apply ${pct}%. A differential is strokes minus par for that nine. When you enter recent scores at sign-up, each score is assumed to be a <strong>par 36 nine</strong>.</p>
       <p>The commissioner can override any player’s 9-hole handicap. The ${pct}% allowance still applies to an override.</p>
     </div>
     <div class="panel how-block">
@@ -585,8 +585,8 @@ function renderAccount() {
     ${alerts()}
     <div class="panel">
       <h2>Handicap</h2>
-      <p>Playing handicap: <strong>${u.handicap?.playing ?? "—"}</strong> · League handicap: <strong>${u.handicap?.value ?? "—"}</strong> (${esc(u.handicap?.source || "—")})</p>
-      <p class="muted">Starting handicap: ${u.startingHandicap ?? "—"} ${u.handicapOverride != null ? `· Commissioner override: ${u.handicapOverride}` : ""}</p>
+      <p>Playing handicap: <strong>${u.handicap?.playing ?? "—"}</strong> · Index (before ${esc(String(state.data?.settings?.allowancePercent ?? 80))}%): <strong>${u.handicap?.raw ?? u.handicap?.value ?? "—"}</strong> (${esc(sourceLabel(u.handicap?.source))})</p>
+      <p class="muted">Starting handicap: ${u.startingHandicap ?? u.handicap?.starting ?? "—"} ${u.handicapOverride != null ? `· Commissioner override: ${u.handicapOverride}` : ""}</p>
     </div>
     <div class="panel">
       <h2>Team</h2>
@@ -632,6 +632,32 @@ function renderAccount() {
   };
 }
 
+function sourceLabel(source) {
+  return ({
+    starting: "starting handicap",
+    blended: "starting handicap blended with league rounds",
+    league: "league rounds",
+    override: "commissioner override",
+    zero: "not set",
+  })[source] || source || "—";
+}
+
+function formatPlayerHcp(p) {
+
+  const h = p.handicap;
+  if (!h) return "—";
+  const hasNumber = (h.starting != null && Number.isFinite(Number(h.starting)))
+    || (h.raw != null && Number.isFinite(Number(h.raw)))
+    || (h.override != null && Number.isFinite(Number(h.override)))
+    || (h.leagueRounds | 0) > 0
+    || (h.source && h.source !== "zero");
+  if (!hasNumber && (h.value == null || h.value === 0) && (h.playing == null || h.playing === 0)) return "—";
+  const playing = h.playing ?? Math.round(Number(h.value) || 0);
+  const raw = h.raw != null && Number.isFinite(Number(h.raw)) ? h.raw : (h.starting != null ? h.starting : null);
+  const rawBit = raw != null ? ` <span class="muted">(${esc(String(raw))} hcp)</span>` : "";
+  return `${esc(String(playing))}${rawBit}`;
+}
+
 function renderAdmin() {
   if (!state.user || state.user.role !== "commissioner") {
     app.innerHTML = `<div class="notice error">Commissioner sign-in required.</div>`;
@@ -663,7 +689,7 @@ function adminBody(tab, a) {
           <div class="field"><label>Recent rounds used</label><input id="s-recent" value="${esc(s.recentRounds)}" /></div>
           <div class="field"><label>Best rounds kept</label><input id="s-best" value="${esc(s.bestCount)}" /></div>
           <div class="field"><label>Allowance percent</label><input id="s-pct" value="${esc(s.allowancePercent)}" /></div>
-          <div class="field"><label>League rounds before calculated handicap</label><input id="s-min-rounds" value="${esc(s.minLeagueRounds ?? 5)}" /></div>
+          <div class="field"><label>Starting rounds held in the handicap</label><input id="s-min-rounds" value="${esc(s.minLeagueRounds ?? 5)}" /><p class="muted">The starting handicap counts as this many rounds and is replaced, one at a time, as league nines are posted.</p></div>
           <div class="field"><label>Worst weeks dropped</label><input id="s-drops" value="${esc(s.drops)}" /></div>
           <div class="field"><label>Drops start at week</label><input id="s-drop-start" value="${esc(s.dropStartWeek ?? 8)}" /></div>
           <div class="field"><label>Score entry days after open</label><input id="s-entry" value="${esc(s.entryDays)}" /></div>
@@ -770,7 +796,7 @@ function adminBody(tab, a) {
   if (tab === "players") {
     return `
       <div class="table-wrap"><table class="sheet">
-        <thead><tr><th>Name</th><th>Username</th><th>Team</th><th>Hcp</th><th>Override</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Username</th><th>Team</th><th>Playing / Hcp</th><th>Override</th><th></th></tr></thead>
         <tbody>
           ${(a.players || []).map((p) => `
             <tr>
@@ -782,7 +808,7 @@ function adminBody(tab, a) {
                   ${(a.teams||[]).map((t)=>`<option value="${t.id}" ${t.id===p.teamId?"selected":""}>${esc(t.name)}</option>`).join("")}
                 </select>
               </td>
-              <td>${p.handicap?.playing ?? p.handicap?.value ?? "—"}</td>
+              <td>${formatPlayerHcp(p)}</td>
               <td><input style="width:64px" data-override="${p.id}" value="${p.handicapOverride ?? ""}" placeholder="auto" title="9-hole handicap; the 80% allowance still applies" /></td>
               <td>
                 <button class="btn secondary" data-save-player="${p.id}">Save</button>

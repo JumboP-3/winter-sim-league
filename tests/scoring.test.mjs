@@ -5,7 +5,9 @@ import {
   playingHandicap,
   computeLeagueHandicap,
   applyAllowance,
+  blendedDifferentials,
   effectiveHandicap,
+  handicapSource,
   scoreBestBall,
   weekEntryStatus,
   effectiveDrops,
@@ -66,20 +68,44 @@ describe("handicaps", () => {
 
   it("applies allowance to starting and computed handicaps", () => {
     assert.equal(applyAllowance(10, 80), 8);
-    assert.equal(effectiveHandicap({ starting: 10, leagueRounds: 0 }, { allowancePercent: 80, minLeagueRounds: 5 }), 8);
-    assert.equal(effectiveHandicap({ computed: 10, starting: 6, leagueRounds: 5 }, { allowancePercent: 80, minLeagueRounds: 5 }), 8);
+    const settings = { allowancePercent: 80, minLeagueRounds: 5, recentRounds: 5, bestCount: 3 };
+    assert.equal(effectiveHandicap({ starting: 10, league: [] }, settings), 8);
+    // Five league rounds of 10 replace all phantoms; 80% of 10 is 8
+    assert.equal(effectiveHandicap({ starting: 6, league: [10, 10, 10, 10, 10] }, settings), 8);
   });
 
-  it("keeps the starting handicap until five league rounds are posted", () => {
-    const settings = { allowancePercent: 80, minLeagueRounds: 5 };
-    assert.equal(effectiveHandicap({ starting: 10, computed: 4, leagueRounds: 4 }, settings), 8);
-    assert.equal(effectiveHandicap({ starting: 10, computed: 4, leagueRounds: 5 }, settings), 3.2);
+  it("blends the starting handicap in as phantom rounds, replaced oldest first", () => {
+    const settings = { allowancePercent: 80, minLeagueRounds: 5, recentRounds: 5, bestCount: 3 };
+    assert.deepEqual(blendedDifferentials(10, [], settings), [10, 10, 10, 10, 10]);
+    assert.deepEqual(blendedDifferentials(10, [4], settings), [10, 10, 10, 10, 4]);
+    assert.deepEqual(blendedDifferentials(10, [4, 8], settings), [10, 10, 10, 4, 8]);
+    assert.deepEqual(blendedDifferentials(10, [1, 2, 3, 4, 5], settings), [1, 2, 3, 4, 5]);
+    assert.deepEqual(blendedDifferentials(10, [1, 2, 3, 4, 5, 6], settings), [1, 2, 3, 4, 5, 6]);
+
+    // 0 rounds: best 3 of five 10s = 10, times 80% = 8
+    assert.equal(effectiveHandicap({ starting: 10, league: [] }, settings), 8);
+    assert.equal(handicapSource({ starting: 10, league: [] }, settings), "starting");
+
+    // 1 league round of 4: window [10,10,10,10,4], best 3 = 4,10,10 avg 8, times 80% = 6.4
+    assert.equal(effectiveHandicap({ starting: 10, league: [4] }, settings), 6.4);
+    assert.equal(handicapSource({ starting: 10, league: [4] }, settings), "blended");
+
+    // 5 league rounds: fully league-based, best 3 of [12, 4, 8, 6, 5] = 4,5,6 avg 5, times 80% = 4
+    assert.equal(effectiveHandicap({ starting: 10, league: [12, 4, 8, 6, 5] }, settings), 4);
+    assert.equal(handicapSource({ starting: 10, league: [12, 4, 8, 6, 5] }, settings), "league");
+  });
+
+  it("lets the phantom count be changed in settings", () => {
+    const settings = { allowancePercent: 100, minLeagueRounds: 3, recentRounds: 5, bestCount: 3 };
+    assert.deepEqual(blendedDifferentials(9, [3], settings), [9, 9, 3]);
+    // best 3 of [9,9,3] = 9,9,3 avg 7
+    assert.equal(effectiveHandicap({ starting: 9, league: [3] }, settings), 7);
   });
 
   it("prefers a commissioner override, still at 80%", () => {
-    const settings = { allowancePercent: 80, minLeagueRounds: 5 };
-    assert.equal(effectiveHandicap({ override: 7, computed: 5, starting: 12, leagueRounds: 5 }, settings), 5.6);
-    assert.equal(effectiveHandicap({ override: null, computed: null, starting: 12, leagueRounds: 0 }, { allowancePercent: 100, minLeagueRounds: 5 }), 12);
+    const settings = { allowancePercent: 80, minLeagueRounds: 5, recentRounds: 5, bestCount: 3 };
+    assert.equal(effectiveHandicap({ override: 7, starting: 12, league: [5, 5, 5, 5, 5] }, settings), 5.6);
+    assert.equal(effectiveHandicap({ override: null, starting: 12, league: [] }, { ...settings, allowancePercent: 100 }), 12);
     assert.equal(effectiveHandicap({}), 0);
   });
 
