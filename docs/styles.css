@@ -271,30 +271,53 @@ table.sheet .rank { font-family: var(--serif); font-weight: 700; font-size: 18px
 .notice.error { border-color: var(--red); color: var(--red-dark); }
 .notice.ok { border-color: var(--ok); color: var(--ok); }
 
-.score-grid { overflow-x: auto; }
-.score-grid table { min-width: 720px; }
+.score-grid {
+  overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+.score-grid table.sheet {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 720px;
+}
+.score-grid col.score-label-col { width: 10.5rem; }
+.score-grid col.score-total-col,
+.score-grid col.score-topar-col { width: 4.5rem; }
+.score-grid th.hole-h,
+.score-grid td.hole-c {
+  text-align: center;
+  padding: 8px 4px;
+  overflow: visible;
+}
 .score-grid input {
-  width: 52px;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   text-align: center;
   padding: 6px 2px;
+  margin: 0 auto;
   border: 1px solid var(--line);
 }
 .score-grid .hole-h { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .score-grid .team-row td { font-weight: 600; background: var(--paper); }
-.score-grid .par-cell { white-space: nowrap; }
+.score-grid .par-cell { position: relative; white-space: nowrap; }
 .player-tone { font-weight: 600; }
 .player-p1, .stroke-mark.stroke-p1 { color: var(--red); }
 .player-p2, .stroke-mark.stroke-p2 { color: var(--black); }
 .stroke-marks {
   display: inline-block;
-  margin-left: 2px;
+  width: 0;
+  overflow: visible;
   white-space: nowrap;
-  vertical-align: baseline;
+  vertical-align: super;
+  margin-left: 1px;
+  line-height: 1;
 }
 .stroke-mark {
   font-weight: 700;
-  font-size: 13px;
-  margin-left: 1px;
+  font-size: 10px;
   letter-spacing: 0;
 }
 .stroke-legend {

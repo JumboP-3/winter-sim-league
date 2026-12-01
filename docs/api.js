@@ -1,4 +1,4 @@
-import { buildPublicState, buildPlayerHandicaps } from "./state.js?v=910118f-20261201T155639Z";
+import { buildPublicState, buildPlayerHandicaps } from "./state.js?v=17a765a-20261201T180124Z";
 
 export function usernameEmail(username) {
   return `${String(username || "").trim().toLowerCase()}@users.invalid`;
@@ -110,6 +110,7 @@ function supabaseApi(config) {
         teamId: s.team_id,
         payload: s.payload,
         submittedBy: s.submitted_by,
+        submittedAt: s.submitted_at || s.submittedAt || null,
         updatedAt: s.updated_at,
       })),
     });

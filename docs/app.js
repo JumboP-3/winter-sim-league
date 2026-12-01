@@ -1,6 +1,6 @@
-import { createApi, isConfigured, usesSupabase } from "./api.js?v=910118f-20261201T155639Z";
-import { formatToPar, formatWhen, formatPoints } from "./state.js?v=910118f-20261201T155639Z";
-import { playingHandicap, strokesOnHole } from "./scoring.js?v=910118f-20261201T155639Z";
+import { createApi, isConfigured, usesSupabase } from "./api.js?v=17a765a-20261201T180124Z";
+import { formatToPar, formatWhen, formatWhenTime, formatPoints } from "./state.js?v=17a765a-20261201T180124Z";
+import { playingHandicap, strokesOnHole, scoreEditStatus } from "./scoring.js?v=17a765a-20261201T180124Z";
 
 const config = window.LEAGUE_CONFIG || {};
 const api = createApi(config);
@@ -22,6 +22,7 @@ const state = {
   admin: null,
   view: "standings",
   weekId: null,
+  editingWeekId: null,
   adminTab: "weeks",
   error: "",
   notice: "",
@@ -385,9 +386,14 @@ function renderWeek() {
   const weeks = d.weeks || [];
   const week = currentWeek();
   state.weekId = week?.id || null;
-  const canEnter = Boolean(state.user && week && (week.status?.open || state.user.role === "commissioner") && (state.user.teamId || state.user.role === "commissioner"));
+  const isAdmin = state.user?.role === "commissioner";
   const myTeamId = state.user?.teamId;
   const myCard = week?.field?.find((c) => c.teamId === myTeamId);
+  const hasSubmission = Boolean(myCard?.submittedAt);
+  const editInfo = scoreEditStatus(myCard, week?.status);
+  const maySubmit = Boolean(state.user && week && (isAdmin || (week.status?.open && state.user.teamId)));
+  const canEdit = Boolean(maySubmit && (isAdmin || !hasSubmission || editInfo.canEdit));
+  const showForm = Boolean(canEdit && (!hasSubmission || state.editingWeekId === week?.id));
   app.innerHTML = `
     <p class="kicker">Weekly scorecards</p>
     <h1>${week ? esc(week.label) : "This week"}</h1>
@@ -399,29 +405,62 @@ function renderWeek() {
     ${week ? `<div class="panel"><div class="row" style="align-items:center;justify-content:space-between">
       <div>${statusPill(week.status)} <span class="muted">Entry window closes ${esc(formatWhen(week.status?.deadline, d.settings.timezone))}.</span></div>
     </div></div>` : ""}
-    ${canEnter && week ? renderEntryForm(week, myCard) : !state.user && week ? `<div class="notice">Sign in to enter your team’s scores while the window is open. Standings stay public.</div>` : ""}
-    ${week && state.user && !canEnter && myCard && !myCard.missed ? `<div class="panel"><h2>${esc(myCard.teamName || "Your team")} scorecard</h2>${scoreTable(week, myCard, false)}</div>` : ""}
+    ${showForm ? renderEntryForm(week, myCard, editInfo, isAdmin) : ""}
+    ${week && state.user && hasSubmission && !showForm ? renderSubmittedCard(week, myCard, { canEdit, editInfo, isAdmin }) : ""}
+    ${!state.user && week ? `<div class="notice">Sign in to enter your team’s scores while the window is open. Standings stay public.</div>` : ""}
     ${week ? renderField(week) : ""}
   `;
   app.querySelectorAll("[data-week]").forEach((btn) => {
-    btn.onclick = () => { state.weekId = btn.dataset.week; go(`week/${btn.dataset.week}`); };
+    btn.onclick = () => { state.weekId = btn.dataset.week; state.editingWeekId = null; go(`week/${btn.dataset.week}`); };
   });
   bindEntryForm(week, myCard);
+  const editBtn = document.getElementById("edit-scores");
+  if (editBtn) editBtn.onclick = () => { state.editingWeekId = week.id; render(); };
+  const cancelEdit = document.getElementById("cancel-edit-scores");
+  if (cancelEdit) cancelEdit.onclick = () => { state.editingWeekId = null; render(); };
 }
 
-function renderEntryForm(week, card) {
+function scoreEditLine(editInfo, isAdmin) {
+  const tz = state.data?.settings?.timezone;
+  if (editInfo?.editableUntil && (editInfo.canEdit || isAdmin)) {
+    return `<p class="muted">Editable until ${esc(formatWhenTime(editInfo.editableUntil, tz))}.</p>`;
+  }
+  if (isAdmin) {
+    return `<p class="muted">Locked for players. You can still edit as commissioner.</p>`;
+  }
+  if (editInfo?.reason === "week-locked") {
+    return `<p><span class="pill locked">Locked</span> The entry window is closed.</p>`;
+  }
+  return `<p><span class="pill locked">Locked</span> Edits closed 24 hours after the first submission.</p>`;
+}
+
+function renderSubmittedCard(week, card, { canEdit, editInfo, isAdmin }) {
+  return `
+    <div class="panel" id="entry-panel">
+      <h2>${esc(card.teamName || "Your team")} scorecard</h2>
+      ${scoreEditLine(editInfo, isAdmin)}
+      ${scoreTable(week, card, false)}
+      ${canEdit ? `<div class="actions"><button class="btn" id="edit-scores">Edit scorecard</button></div>` : ""}
+    </div>
+  `;
+}
+
+function renderEntryForm(week, card, editInfo, isAdmin) {
   const team = card || { players: [], result: { holes: week.nine.map((h) => ({ par: h.par, si: h.si })) } };
   const players = (team.players && team.players.length ? team.players : (state.user?.team?.players || [])).slice(0, 2);
   if (!players.length && state.user?.role !== "commissioner") {
     return `<div class="panel"><p>Join or create a two-person team before entering scores.</p></div>`;
   }
+  const hasSubmission = Boolean(card?.submittedAt);
   return `
     <div class="panel" id="entry-panel">
       <h2>Enter ${esc(team.teamName || state.user?.team?.name || "your team")} scores</h2>
+      ${hasSubmission ? scoreEditLine(editInfo, isAdmin) : ""}
       <p class="muted">Gross strokes per hole${week.teeName ? ` from the <strong>${esc(week.teeName)}</strong> tees` : ""}${week.teeYards ? ` (${formatYards(week.teeYards)})` : ""}. Net applies your playing handicap (${players.map((p) => `${esc(p.name)} ${p.playing ?? ""}`).join(", ")})${ (week.nine||[]).length >= 18 ? ", which is doubled for this 18-hole week" : ""}. Team score is the lower of the two partners on each hole. Par and stroke index are shown on each hole; the commissioner can correct them if Trackman differs.</p>
       ${scoreTable(week, team, true)}
       <div class="actions">
         <button class="btn" id="save-scores"${state.busy ? " disabled" : ""}>Save scorecard</button>
+        ${hasSubmission ? `<button type="button" class="btn secondary" id="cancel-edit-scores">Cancel</button>` : ""}
       </div>
     </div>
   `;
@@ -467,7 +506,7 @@ function parStrokeCell(week, hole, p1, p2) {
     marks.push(`<span class="stroke-mark stroke-p${slot}" title="${esc(label)}" aria-label="${esc(label)}">${stars}</span>`);
   });
   const title = labels.join("; ");
-  return `<td class="num par-cell">${hole.par ?? ""}${marks.length ? `<span class="stroke-marks"${title ? ` title="${esc(title)}"` : ""}>${marks.join("")}</span>` : ""}</td>`;
+  return `<td class="num hole-c par-cell"><span class="par-num">${hole.par ?? ""}</span>${marks.length ? `<span class="stroke-marks"${title ? ` title="${esc(title)}"` : ""}>${marks.join("")}</span>` : ""}</td>`;
 }
 
 function scoreTable(week, card, editable) {
@@ -486,19 +525,26 @@ function scoreTableBlock(week, card, editable, holes, offset, heading) {
   const p2 = card.players?.[1];
   const res = card.result || { holes: (week.nine || []).map(() => ({})) };
   const cell = (player, i) => {
-    if (!player) return "<td></td>";
+    if (!player) return `<td class="hole-c"></td>`;
     const val = player.holes?.[i] ?? "";
-    if (!editable) return `<td class="num">${val === "" || val == null ? "—" : esc(val)}</td>`;
-    return `<td><input inputmode="numeric" data-player="${player.id}" data-hole="${i}" value="${esc(val)}" /></td>`;
+    if (!editable) return `<td class="num hole-c">${val === "" || val == null ? "—" : esc(val)}</td>`;
+    return `<td class="hole-c"><input inputmode="numeric" data-player="${player.id}" data-hole="${i}" value="${esc(val)}" /></td>`;
   };
   const sliceRes = (res.holes || []).slice(offset, offset + holes.length);
   const hasYards = holes.some((h) => h.yards != null);
   const nineYards = holes.reduce((s, h) => s + (Number(h.yards) || 0), 0) || null;
   const ninePar = holes.reduce((s, h) => s + (Number(h.par) || 0), 0);
+  const extra = heading ? "" : `<col class="score-topar-col" />`;
   return `
     ${heading ? `<h3 class="score-nine-h">${esc(heading)}</h3>` : ""}
     <div class="score-grid">
       <table class="sheet">
+        <colgroup>
+          <col class="score-label-col" />
+          ${holes.map(() => `<col class="score-hole-col" />`).join("")}
+          <col class="score-total-col" />
+          ${extra}
+        </colgroup>
         <thead>
           <tr>
             <th></th>
@@ -508,13 +554,13 @@ function scoreTableBlock(week, card, editable, holes, offset, heading) {
           </tr>
         </thead>
         <tbody>
-          ${hasYards ? `<tr class="meta-row"><td>Yards</td>${holes.map((h) => `<td class="num">${h.yards ?? "—"}</td>`).join("")}<td class="num">${nineYards ?? "—"}</td>${heading ? "" : "<td></td>"}</tr>` : ""}
+          ${hasYards ? `<tr class="meta-row"><td>Yards</td>${holes.map((h) => `<td class="num hole-c">${h.yards ?? "—"}</td>`).join("")}<td class="num">${nineYards ?? "—"}</td>${heading ? "" : "<td></td>"}</tr>` : ""}
           <tr class="meta-row"><td>Par</td>${holes.map((h) => parStrokeCell(week, h, p1, p2)).join("")}<td class="num">${ninePar}</td>${heading ? "" : "<td></td>"}</tr>
-          <tr class="meta-row"><td>SI</td>${holes.map((h) => `<td class="num">${h.si ?? ""}</td>`).join("")}<td></td>${heading ? "" : "<td></td>"}</tr>
+          <tr class="meta-row"><td>SI</td>${holes.map((h) => `<td class="num hole-c">${h.si ?? ""}</td>`).join("")}<td></td>${heading ? "" : "<td></td>"}</tr>
           ${p1 ? `<tr><td>${playerTone(p1, 1)} <span class="muted">Hcp ${p1.playing ?? p1.handicap ?? ""}</span></td>${holes.map((_, i) => cell(p1, offset + i)).join("")}<td class="num"></td>${heading ? "" : "<td></td>"}</tr>` : ""}
           ${p2 ? `<tr><td>${playerTone(p2, 2)} <span class="muted">Hcp ${p2.playing ?? p2.handicap ?? ""}</span></td>${holes.map((_, i) => cell(p2, offset + i)).join("")}<td class="num"></td>${heading ? "" : "<td></td>"}</tr>` : ""}
-          <tr class="team-row"><td>Team gross</td>${sliceRes.map((h) => `<td class="num">${h.teamGross ?? "—"}</td>`).join("")}<td class="num">${heading ? "—" : (card.result?.teamGross ?? "—")}</td>${heading ? "" : `<td class="num ${parClass(card.result?.grossToPar)}">${esc(formatToPar(card.result?.grossToPar))}</td>`}</tr>
-          <tr class="team-row"><td>Team net</td>${sliceRes.map((h) => `<td class="num">${h.teamNet ?? "—"}</td>`).join("")}<td class="num">${heading ? "—" : (card.result?.teamNet ?? "—")}</td>${heading ? "" : `<td class="num ${parClass(card.result?.netToPar)}">${esc(formatToPar(card.result?.netToPar))}</td>`}</tr>
+          <tr class="team-row"><td>Team gross</td>${sliceRes.map((h) => `<td class="num hole-c">${h.teamGross ?? "—"}</td>`).join("")}<td class="num">${heading ? "—" : (card.result?.teamGross ?? "—")}</td>${heading ? "" : `<td class="num ${parClass(card.result?.grossToPar)}">${esc(formatToPar(card.result?.grossToPar))}</td>`}</tr>
+          <tr class="team-row"><td>Team net</td>${sliceRes.map((h) => `<td class="num hole-c">${h.teamNet ?? "—"}</td>`).join("")}<td class="num">${heading ? "—" : (card.result?.teamNet ?? "—")}</td>${heading ? "" : `<td class="num ${parClass(card.result?.netToPar)}">${esc(formatToPar(card.result?.netToPar))}</td>`}</tr>
         </tbody>
       </table>
     </div>
@@ -536,6 +582,7 @@ function bindEntryForm(week, card) {
       });
       await api.saveScores(week.id, { teamId: card?.teamId || state.user?.teamId, players: Object.values(players) });
       flash("ok", "Scorecard saved. Everyone will see it on the standings.");
+      state.editingWeekId = null;
       await refresh();
       render();
     } catch (err) {
@@ -658,7 +705,7 @@ function renderHow() {
     </div>
     <div class="panel how-block">
       <h2>Score entry window</h2>
-      <p>When the commissioner opens a week, teams have <strong>${entry} days</strong> (two weeks, by default) to post that week’s scorecard. After that the week is locked. The commissioner can still edit, unlock, or lock a week.</p>
+      <p>When the commissioner opens a week, teams have <strong>${entry} days</strong> (two weeks, by default) to post that week’s scorecard. After you post, you can fix a mistake for <strong>24 hours</strong> from the first submission; later edits do not extend that window. After 24 hours the card locks, even if the two-week entry window is still open. The commissioner can still edit, unlock, or lock a week.</p>
     </div>
     <div class="panel how-block">
       <h2>Season points</h2>

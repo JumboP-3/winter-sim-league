@@ -73,6 +73,7 @@ create table if not exists public.scores (
   team_id uuid not null references public.teams(id) on delete cascade,
   payload jsonb not null,
   submitted_by uuid,
+  submitted_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (week_id, team_id)
 );
@@ -251,6 +252,7 @@ declare
   w public.weeks;
   is_admin boolean := public.is_commissioner();
   payload jsonb;
+  first_submitted timestamptz;
 begin
   if uid is null then
     raise exception 'Sign in to continue.';
@@ -269,9 +271,17 @@ begin
   if not is_admin and not public.week_is_open(w) then
     raise exception 'This week is locked. The commissioner can still enter or edit scores.';
   end if;
+  if not is_admin then
+    select submitted_at into first_submitted
+    from public.scores
+    where week_id = week and team_id = tid;
+    if first_submitted is not null and now() >= first_submitted + interval '24 hours' then
+      raise exception 'This scorecard is locked. You can only edit it for 24 hours after you first submit it. The commissioner can still make a change.';
+    end if;
+  end if;
   payload := jsonb_build_object('players', coalesce(card->'players', '[]'::jsonb));
-  insert into public.scores(week_id, team_id, payload, submitted_by, updated_at)
-  values (week, tid, payload, uid, now())
+  insert into public.scores(week_id, team_id, payload, submitted_by, submitted_at, updated_at)
+  values (week, tid, payload, uid, now(), now())
   on conflict (week_id, team_id)
   do update set payload = excluded.payload, submitted_by = excluded.submitted_by, updated_at = now();
 end;

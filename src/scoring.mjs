@@ -232,6 +232,42 @@ export function weekEntryStatus(week, now = new Date(), entryDays = 14) {
   return { open: true, locked: false, reason: "in-window", opensAt: week.opensAt, deadline: deadline.toISOString() };
 }
 
+
+/** Hours a team can edit a scorecard after the first submission. */
+export const SCORE_EDIT_HOURS = 24;
+
+/**
+ * Player edit window: still inside the week's entry window, and within
+ * 24 hours of the first submission. Later saves do not move the clock.
+ * Commissioners bypass this in the API; this helper describes the player rule.
+ */
+export function scoreEditStatus(score, weekStatus, now = new Date()) {
+  const submittedRaw = score?.submittedAt || score?.submitted_at || null;
+  const submitted = submittedRaw ? new Date(submittedRaw) : null;
+  const validSubmitted = submitted && !Number.isNaN(submitted.getTime());
+  const weekOpen = Boolean(weekStatus?.open);
+  if (!validSubmitted) {
+    return {
+      canEdit: weekOpen,
+      locked: !weekOpen,
+      reason: weekOpen ? "new" : "week-locked",
+      editableUntil: null,
+    };
+  }
+  const until = new Date(submitted.getTime() + SCORE_EDIT_HOURS * 60 * 60 * 1000);
+  const within24 = now < until;
+  const canEdit = weekOpen && within24;
+  let reason = "in-edit-window";
+  if (!weekOpen) reason = "week-locked";
+  else if (!within24) reason = "edit-expired";
+  return {
+    canEdit,
+    locked: !canEdit,
+    reason,
+    editableUntil: until.toISOString(),
+  };
+}
+
 /** Kept for older tests and display of unfinished cards; misses are 0 points. */
 export const MISS_TO_PAR = 99;
 

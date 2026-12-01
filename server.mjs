@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDb, getSettings, setSettings, publicState, listTeams, listCourses, listWeeks, getWeek, createCourse, updateCourse, createWeek, updateWeek, createTeam, createUser, updateUser, setUserTeam, getUserByEmail, getUserByUsername, getUserById, upsertScore, deleteScore, weekScorecard, playerHandicaps, removeExampleData, deleteTeam, resetJoinCode, teamById, bad } from "./src/db.mjs";
 import { hashSecret, verifySecret, signSession, readSession, parseCookies, normalizeEmail, rateLimitLogin, newId, normalizeUsername, isUsername } from "./src/auth.mjs";
-import { weekEntryStatus } from "./src/scoring.mjs";
+import { weekEntryStatus, SCORE_EDIT_HOURS} from "./src/scoring.mjs";
 import { ensureCommissioner, seedExampleData, seedSeason } from "./src/seed.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -308,6 +308,15 @@ async function handleApi(req, res, url) {
     }
     if (user.role !== "commissioner" && user.team_id !== teamId) {
       throw Object.assign(new Error("You can only enter scores for your own team."), { status: 403 });
+    }
+    if (user.role !== "commissioner") {
+      const existing = db.prepare("SELECT submitted_at FROM scores WHERE week_id = ? AND team_id = ?").get(weekId, teamId);
+      if (existing?.submitted_at) {
+        const until = new Date(existing.submitted_at).getTime() + SCORE_EDIT_HOURS * 60 * 60 * 1000;
+        if (now.getTime() >= until) {
+          throw Object.assign(new Error("This scorecard is locked. You can only edit it for 24 hours after you first submit it. The commissioner can still make a change."), { status: 403 });
+        }
+      }
     }
     const team = teamById(db, teamId);
     if (!team) throw bad("Team not found.");

@@ -17,7 +17,7 @@ import {
   teeYardTotal,
   cardDifferentials,
   formatPoints as formatPts,
-} from "./scoring.js?v=910118f-20261201T155639Z";
+} from "./scoring.js?v=17a765a-20261201T180124Z";
 
 export function buildPlayerHandicaps(users, weeks, scores, settings) {
   const map = {};
@@ -100,6 +100,7 @@ function scorecardFor(week, team, score, hcps) {
     })),
     result: scored,
     submittedBy: score?.submittedBy || null,
+    submittedAt: score?.submittedAt || score?.submitted_at || null,
     updatedAt: score?.updatedAt || null,
     missed: !score || !scored.complete,
   };
@@ -289,5 +290,19 @@ export function formatWhen(iso, tz = "America/New_York") {
     month: "short",
     day: "numeric",
     year: "numeric",
+  }).format(d);
+}
+
+export function formatWhenTime(iso, tz = "America/New_York") {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: tz,
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
   }).format(d);
 }

@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
+import { DatabaseSync } from "node:sqlite";
 
 const root = path.dirname(fileURLToPath(new URL(".", import.meta.url)));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wsl-"));
@@ -158,6 +159,38 @@ describe("local API", () => {
     assert.ok(row);
     assert.equal(row.weekly.find((w) => w.weekId === open.id).missed, false);
     assert.ok(Number.isFinite(row.netToPar));
+    const firstAt = saved.data.score.submittedAt;
+    assert.ok(firstAt);
+    const holes2 = open.nine.map((h) => h.par);
+    const again = await req("POST", `/api/weeks/${open.id}/scores`, {
+      players: players.map((p) => ({ id: p.id, holes: holes2 })),
+    });
+    assert.equal(again.status, 200, again.data?.error);
+    assert.equal(again.data.score.submittedAt, firstAt);
+  });
+
+  it("locks a scorecard 24 hours after the first submission", async () => {
+    const login = await req("POST", "/api/login", {
+      username: "emery",
+      password: "example-only",
+    }, { auth: false });
+    assert.equal(login.status, 200, login.data?.error);
+    const teamId = login.data.user.teamId;
+    const players = login.data.user.team.players;
+    const state = (await req("GET", "/api/state")).data;
+    const open = state.weeks.find((w) => w.status?.open);
+    assert.ok(open);
+    const card = open.field.find((c) => c.teamId === teamId);
+    assert.ok(card?.submittedAt);
+    const db = new DatabaseSync(path.join(tmp, "data", "league.db"));
+    const ago = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+    db.prepare("UPDATE scores SET submitted_at = ? WHERE week_id = ? AND team_id = ?").run(ago, open.id, teamId);
+    db.close();
+    const denied = await req("POST", `/api/weeks/${open.id}/scores`, {
+      players: players.map((p) => ({ id: p.id, holes: open.nine.map((h) => h.par) })),
+    });
+    assert.equal(denied.status, 403, denied.data?.error);
+    assert.match(String(denied.data?.error || ""), /24 hours/i);
   });
 
   it("rejects a bad login without leaking whether the username exists", async () => {

@@ -10,6 +10,8 @@ import {
   handicapSource,
   scoreBestBall,
   weekEntryStatus,
+  scoreEditStatus,
+  SCORE_EDIT_HOURS,
   effectiveDrops,
   seasonTotal,
   rankTeams,
@@ -349,5 +351,39 @@ describe("18-hole weeks and scorecards", () => {
     assert.equal(scored.holes[6].p1Strokes, 1);
     assert.equal(scored.holes[0].p1Strokes, 0);
     assert.equal(teeYardTotal(course.tees[0], "front"), yards.slice(0, 9).reduce((a, b) => a + b, 0));
+  });
+});
+
+describe("score edit window", () => {
+  const weekOpen = { open: true, locked: false };
+  const weekClosed = { open: false, locked: true };
+
+  it("lets a player post when there is no submission and the week is open", () => {
+    const s = scoreEditStatus({ submittedAt: null }, weekOpen, new Date("2027-01-10T12:00:00Z"));
+    assert.equal(s.canEdit, true);
+    assert.equal(s.reason, "new");
+  });
+
+  it("allows edits within 24 hours of the first submission", () => {
+    const submittedAt = "2027-01-10T12:00:00Z";
+    const s = scoreEditStatus({ submittedAt }, weekOpen, new Date("2027-01-11T11:59:00Z"));
+    assert.equal(s.canEdit, true);
+    assert.equal(s.reason, "in-edit-window");
+    assert.equal(new Date(s.editableUntil).toISOString(), "2027-01-11T12:00:00.000Z");
+    assert.equal(SCORE_EDIT_HOURS, 24);
+  });
+
+  it("locks after 24 hours and does not use a later update time", () => {
+    const score = { submittedAt: "2027-01-10T12:00:00Z", updatedAt: "2027-01-11T10:00:00Z" };
+    const s = scoreEditStatus(score, weekOpen, new Date("2027-01-11T12:00:00Z"));
+    assert.equal(s.canEdit, false);
+    assert.equal(s.locked, true);
+    assert.equal(s.reason, "edit-expired");
+  });
+
+  it("locks when the two-week entry window is closed, even inside 24 hours", () => {
+    const s = scoreEditStatus({ submittedAt: "2027-01-10T12:00:00Z" }, weekClosed, new Date("2027-01-10T13:00:00Z"));
+    assert.equal(s.canEdit, false);
+    assert.equal(s.reason, "week-locked");
   });
 });

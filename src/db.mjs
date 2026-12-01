@@ -82,6 +82,7 @@ function migrate(db) {
       team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
       payload TEXT NOT NULL,
       submitted_by TEXT,
+      submitted_at TEXT,
       updated_at TEXT NOT NULL,
       UNIQUE(week_id, team_id)
     );
@@ -98,6 +99,12 @@ function migrate(db) {
   const weekCols = db.prepare("PRAGMA table_info(weeks)").all().map((c) => c.name);
   if (!weekCols.includes("is_masters")) db.exec("ALTER TABLE weeks ADD COLUMN is_masters INTEGER NOT NULL DEFAULT 0;");
   if (!weekCols.includes("tee_name")) db.exec("ALTER TABLE weeks ADD COLUMN tee_name TEXT;");
+  const scoreCols = db.prepare("PRAGMA table_info(scores)").all().map((c) => c.name);
+  if (!scoreCols.includes("submitted_at")) {
+    db.exec("ALTER TABLE scores ADD COLUMN submitted_at TEXT;");
+    db.exec("UPDATE scores SET submitted_at = updated_at WHERE submitted_at IS NULL;");
+  }
+
   if (!weekCols.includes("hole_overrides")) db.exec("ALTER TABLE weeks ADD COLUMN hole_overrides TEXT;");
   const courseCols = db.prepare("PRAGMA table_info(courses)").all().map((c) => c.name);
   const courseAdds = {
@@ -477,22 +484,25 @@ function parseScore(s) {
     teamId: s.team_id,
     payload: JSON.parse(s.payload),
     submittedBy: s.submitted_by,
+    submittedAt: s.submitted_at || null,
     updatedAt: s.updated_at,
   };
 }
 
 export function upsertScore(db, { weekId, teamId, payload, submittedBy }) {
   const existing = db.prepare("SELECT * FROM scores WHERE week_id = ? AND team_id = ?").get(weekId, teamId);
+  const now = nowIso();
   const row = {
     id: existing?.id || newId(),
     week_id: weekId,
     team_id: teamId,
     payload: JSON.stringify(payload),
     submitted_by: submittedBy || null,
-    updated_at: nowIso(),
+    submitted_at: existing?.submitted_at || now,
+    updated_at: now,
   };
-  db.prepare(`INSERT INTO scores(id, week_id, team_id, payload, submitted_by, updated_at)
-    VALUES(@id, @week_id, @team_id, @payload, @submitted_by, @updated_at)
+  db.prepare(`INSERT INTO scores(id, week_id, team_id, payload, submitted_by, submitted_at, updated_at)
+    VALUES(@id, @week_id, @team_id, @payload, @submitted_by, @submitted_at, @updated_at)
     ON CONFLICT(week_id, team_id) DO UPDATE SET payload=excluded.payload, submitted_by=excluded.submitted_by, updated_at=excluded.updated_at`).run(row);
   return parseScore(db.prepare("SELECT * FROM scores WHERE id = ?").get(row.id));
 }
@@ -594,6 +604,7 @@ function scorecardFor(week, team, score, hcps) {
     })),
     result: scored,
     submittedBy: score?.submittedBy || null,
+    submittedAt: score?.submittedAt || null,
     updatedAt: score?.updatedAt || null,
     missed: !score || !scored.complete,
   };
@@ -724,6 +735,7 @@ export function publicState(db, now = new Date()) {
         points: c.points,
         place: c.place,
         tied: c.tied,
+        submittedAt: c.submittedAt,
         updatedAt: c.updatedAt,
       })),
     })),
