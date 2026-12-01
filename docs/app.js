@@ -247,6 +247,26 @@ function weekNumber(week) {
   return m ? Number(m[1]) : 0;
 }
 
+/** Official 2027 season date (Week 1 = January 4), even if demo play has shifted opens_at. */
+const SEASON_START_UTC = Date.UTC(2027, 0, 4);
+
+function officialWeekDate(week) {
+  const n = weekNumber(week);
+  if (!n) return null;
+  return new Date(SEASON_START_UTC + (n - 1) * 7 * 24 * 60 * 60 * 1000);
+}
+
+function formatSeasonDate(week) {
+  const d = officialWeekDate(week);
+  if (!d) return "";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).format(d);
+}
+
 function weekIsOpened(week, now = new Date()) {
   if (!week?.opensAt) return false;
   const t = new Date(week.opensAt);
@@ -313,10 +333,6 @@ function scheduleScorecard(week) {
   const holes = week.nine || [];
   if (!holes.length) return "";
   const hasYards = holes.some((h) => h.yards != null);
-  const flag = week.verification && (week.verification.par === false || week.verification.si === false)
-    ? `<p class="muted">Par or stroke index should be confirmed on Trackman. ${esc(week.verificationNote || "")}</p>`
-    : (week.verificationNote && week.verification && (!week.verification.par || !week.verification.si)
-      ? `<p class="muted">${esc(week.verificationNote)}</p>` : "");
   return `
     <div class="table-wrap schedule-card-table">
       <table class="sheet">
@@ -333,8 +349,7 @@ function scheduleScorecard(week) {
           <tr><td>SI</td>${holes.map((h) => `<td class="num">${h.si ?? ""}</td>`).join("")}<td></td></tr>
         </tbody>
       </table>
-    </div>
-    ${flag}`;
+    </div>`;
 }
 
 function renderSchedule() {
@@ -343,7 +358,7 @@ function renderSchedule() {
   app.innerHTML = `
     <p class="kicker">Season schedule</p>
     <h1>Courses</h1>
-    <p class="lede">Fourteen weeks, starting early January 2027. Each week is a nine except the final week, <strong>The Masters</strong> at Pebble Beach, which is a full 18. Tees default to a mid-length men’s set around 6,200–6,600 yards. The commissioner can change the tees, or any hole’s par and stroke index, if Trackman differs from the published card.</p>
+    <p class="lede">Fourteen weeks, starting January 4, 2027. Each week is a nine except the final week, <strong>The Masters</strong> at Pebble Beach, which is a full 18. Tees default to a mid-length men’s set around 6,200–6,600 yards. The commissioner can change the tees, or any hole’s par and stroke index, if Trackman differs from the published card.</p>
     ${alerts()}
     ${weeks.length ? `<div class="schedule-grid">${weeks.map(scheduleWeekCard).join("")}</div>`
       : `<div class="panel"><p>The commissioner has not published a schedule yet.</p></div>`}
@@ -351,16 +366,15 @@ function renderSchedule() {
 }
 
 function scheduleWeekCard(w) {
-  const unverified = w.verification && (w.verification.par === false || w.verification.si === false || w.verification.tees === false);
+  const when = formatSeasonDate(w);
   return `
     <article class="panel schedule-card">
       ${scheduleCardPhoto(w)}
       <p class="kicker">${esc(w.label)}${w.isMasters ? " · The Masters" : ""}</p>
       <h2>${esc(w.courseName)}</h2>
-      <p class="muted" style="margin-top:0">${esc(w.location || "")}${w.location ? " · " : ""}${sideLabel(w.side)} · Par ${w.par}${w.isMasters ? " · double points" : ""}</p>
-      <p>${statusPill(w.status)} Opens ${esc(formatWhen(w.opensAt))}</p>
+      <p class="muted schedule-date" style="margin-top:0">${when ? `${esc(when)} · ` : ""}${esc(w.location || "")}${w.location ? " · " : ""}${sideLabel(w.side)} · Par ${w.par}${w.isMasters ? " · double points" : ""}</p>
+      <p>${statusPill(w.status)}</p>
       <p><strong>${teeBlurb(w) || "Tees to be set"}</strong></p>
-      ${unverified ? `<p class="muted">${esc(w.verificationNote || "Confirm this card on Trackman.")}</p>` : ""}
       ${scheduleScorecard(w)}
     </article>`;
 }
