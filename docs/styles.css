@@ -280,40 +280,72 @@ table.sheet .rank { font-family: var(--serif); font-weight: 700; font-size: 18px
   table-layout: fixed;
   width: 100%;
   min-width: 720px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.score-grid table.sheet th,
+.score-grid table.sheet td {
+  padding: 8px 6px;
+  vertical-align: middle;
+  box-sizing: border-box;
 }
 .score-grid col.score-label-col { width: 10.5rem; }
 .score-grid col.score-total-col,
 .score-grid col.score-topar-col { width: 4.5rem; }
+.score-grid .score-label-c {
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .score-grid th.hole-h,
-.score-grid td.hole-c {
+.score-grid td.hole-c,
+.score-grid th.score-end-c,
+.score-grid td.score-end-c {
   text-align: center;
-  padding: 8px 4px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
   overflow: visible;
+  letter-spacing: normal;
+}
+.score-grid .hole-h {
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
 }
 .score-grid input {
   display: block;
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
-  text-align: center;
-  padding: 6px 2px;
-  margin: 0 auto;
+  margin: 0;
+  padding: 6px 0;
   border: 1px solid var(--line);
+  text-align: center;
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  background: var(--white);
+  appearance: textfield;
+  -moz-appearance: textfield;
 }
-.score-grid .hole-h { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.score-grid input::-webkit-outer-spin-button,
+.score-grid input::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .score-grid .team-row td { font-weight: 600; background: var(--paper); }
 .score-grid .par-cell { position: relative; white-space: nowrap; }
+.score-grid .par-num { display: inline-block; }
 .player-tone { font-weight: 600; }
 .player-p1, .stroke-mark.stroke-p1 { color: var(--red); }
 .player-p2, .stroke-mark.stroke-p2 { color: var(--black); }
 .stroke-marks {
-  display: inline-block;
-  width: 0;
-  overflow: visible;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(0.55em, -70%);
+  margin: 0;
   white-space: nowrap;
-  vertical-align: super;
-  margin-left: 1px;
   line-height: 1;
+  pointer-events: auto;
 }
 .stroke-mark {
   font-weight: 700;
@@ -323,6 +355,11 @@ table.sheet .rank { font-family: var(--serif); font-weight: 700; font-size: 18px
 .stroke-legend {
   margin: 10px 0 0;
   font-size: 13px;
+  color: var(--ink-soft);
+}
+.score-lock-note {
+  margin: 12px 0 0;
+  font-size: 14px;
   color: var(--ink-soft);
 }
 .posted-card { margin-top: 14px; }
@@ -466,7 +503,7 @@ th.drop-start { box-shadow: inset 0 -3px 0 var(--red); }
 .schedule-card-table { margin-top: 8px; }
 .schedule-card-table table.sheet { font-size: 13px; }
 .score-nine-h { margin: 18px 0 8px; }
-.score-grid .meta-row td { color: var(--muted); font-size: 13px; background: var(--paper); }
+.score-grid .meta-row td { color: var(--muted); background: var(--paper); }
 
 @media (max-width: 640px) {
   .masthead-inner { padding: 12px 14px 10px; }

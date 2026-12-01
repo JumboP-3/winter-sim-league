@@ -1,6 +1,6 @@
-import { createApi, isConfigured, usesSupabase } from "./api.js?v=17a765a-20261201T180124Z";
-import { formatToPar, formatWhen, formatWhenTime, formatPoints } from "./state.js?v=17a765a-20261201T180124Z";
-import { playingHandicap, strokesOnHole, scoreEditStatus } from "./scoring.js?v=17a765a-20261201T180124Z";
+import { createApi, isConfigured, usesSupabase } from "./api.js?v=01e4602-20261201T180706Z";
+import { formatToPar, formatWhen, formatWhenTime, formatPoints } from "./state.js?v=01e4602-20261201T180706Z";
+import { playingHandicap, strokesOnHole, scoreEditStatus } from "./scoring.js?v=01e4602-20261201T180706Z";
 
 const config = window.LEAGUE_CONFIG || {};
 const api = createApi(config);
@@ -420,26 +420,26 @@ function renderWeek() {
   if (cancelEdit) cancelEdit.onclick = () => { state.editingWeekId = null; render(); };
 }
 
-function scoreEditLine(editInfo, isAdmin) {
+function scoreLockNote(editInfo, isAdmin) {
   const tz = state.data?.settings?.timezone;
   if (editInfo?.editableUntil && (editInfo.canEdit || isAdmin)) {
-    return `<p class="muted">Editable until ${esc(formatWhenTime(editInfo.editableUntil, tz))}.</p>`;
+    return `<p class="score-lock-note">You can edit this score until <strong>${esc(formatWhenTime(editInfo.editableUntil, tz))}</strong>. After that it locks and only the commissioner can change it.</p>`;
   }
   if (isAdmin) {
-    return `<p class="muted">Locked for players. You can still edit as commissioner.</p>`;
+    return `<p class="score-lock-note">This scorecard is locked for players. You can still edit it as commissioner.</p>`;
   }
   if (editInfo?.reason === "week-locked") {
-    return `<p><span class="pill locked">Locked</span> The entry window is closed.</p>`;
+    return `<p class="score-lock-note"><span class="pill locked">Locked</span> The entry window is closed. Only the commissioner can change this score.</p>`;
   }
-  return `<p><span class="pill locked">Locked</span> Edits closed 24 hours after the first submission.</p>`;
+  return `<p class="score-lock-note"><span class="pill locked">Locked</span> The 24-hour edit window has ended. Only the commissioner can change this score.</p>`;
 }
 
 function renderSubmittedCard(week, card, { canEdit, editInfo, isAdmin }) {
   return `
     <div class="panel" id="entry-panel">
       <h2>${esc(card.teamName || "Your team")} scorecard</h2>
-      ${scoreEditLine(editInfo, isAdmin)}
       ${scoreTable(week, card, false)}
+      ${scoreLockNote(editInfo, isAdmin)}
       ${canEdit ? `<div class="actions"><button class="btn" id="edit-scores">Edit scorecard</button></div>` : ""}
     </div>
   `;
@@ -455,9 +455,9 @@ function renderEntryForm(week, card, editInfo, isAdmin) {
   return `
     <div class="panel" id="entry-panel">
       <h2>Enter ${esc(team.teamName || state.user?.team?.name || "your team")} scores</h2>
-      ${hasSubmission ? scoreEditLine(editInfo, isAdmin) : ""}
       <p class="muted">Gross strokes per hole${week.teeName ? ` from the <strong>${esc(week.teeName)}</strong> tees` : ""}${week.teeYards ? ` (${formatYards(week.teeYards)})` : ""}. Net applies your playing handicap (${players.map((p) => `${esc(p.name)} ${p.playing ?? ""}`).join(", ")})${ (week.nine||[]).length >= 18 ? ", which is doubled for this 18-hole week" : ""}. Team score is the lower of the two partners on each hole. Par and stroke index are shown on each hole; the commissioner can correct them if Trackman differs.</p>
       ${scoreTable(week, team, true)}
+      ${hasSubmission ? scoreLockNote(editInfo, isAdmin) : ""}
       <div class="actions">
         <button class="btn" id="save-scores"${state.busy ? " disabled" : ""}>Save scorecard</button>
         ${hasSubmission ? `<button type="button" class="btn secondary" id="cancel-edit-scores">Cancel</button>` : ""}
@@ -547,20 +547,20 @@ function scoreTableBlock(week, card, editable, holes, offset, heading) {
         </colgroup>
         <thead>
           <tr>
-            <th></th>
+            <th class="score-label-c"></th>
             ${holes.map((h) => `<th class="num hole-h">${h.number ?? ""}</th>`).join("")}
-            <th class="num">Total</th>
-            ${heading ? "" : `<th class="num">To par</th>`}
+            <th class="num score-end-c">Total</th>
+            ${heading ? "" : `<th class="num score-end-c">To par</th>`}
           </tr>
         </thead>
         <tbody>
-          ${hasYards ? `<tr class="meta-row"><td>Yards</td>${holes.map((h) => `<td class="num hole-c">${h.yards ?? "—"}</td>`).join("")}<td class="num">${nineYards ?? "—"}</td>${heading ? "" : "<td></td>"}</tr>` : ""}
-          <tr class="meta-row"><td>Par</td>${holes.map((h) => parStrokeCell(week, h, p1, p2)).join("")}<td class="num">${ninePar}</td>${heading ? "" : "<td></td>"}</tr>
-          <tr class="meta-row"><td>SI</td>${holes.map((h) => `<td class="num hole-c">${h.si ?? ""}</td>`).join("")}<td></td>${heading ? "" : "<td></td>"}</tr>
-          ${p1 ? `<tr><td>${playerTone(p1, 1)} <span class="muted">Hcp ${p1.playing ?? p1.handicap ?? ""}</span></td>${holes.map((_, i) => cell(p1, offset + i)).join("")}<td class="num"></td>${heading ? "" : "<td></td>"}</tr>` : ""}
-          ${p2 ? `<tr><td>${playerTone(p2, 2)} <span class="muted">Hcp ${p2.playing ?? p2.handicap ?? ""}</span></td>${holes.map((_, i) => cell(p2, offset + i)).join("")}<td class="num"></td>${heading ? "" : "<td></td>"}</tr>` : ""}
-          <tr class="team-row"><td>Team gross</td>${sliceRes.map((h) => `<td class="num hole-c">${h.teamGross ?? "—"}</td>`).join("")}<td class="num">${heading ? "—" : (card.result?.teamGross ?? "—")}</td>${heading ? "" : `<td class="num ${parClass(card.result?.grossToPar)}">${esc(formatToPar(card.result?.grossToPar))}</td>`}</tr>
-          <tr class="team-row"><td>Team net</td>${sliceRes.map((h) => `<td class="num hole-c">${h.teamNet ?? "—"}</td>`).join("")}<td class="num">${heading ? "—" : (card.result?.teamNet ?? "—")}</td>${heading ? "" : `<td class="num ${parClass(card.result?.netToPar)}">${esc(formatToPar(card.result?.netToPar))}</td>`}</tr>
+          ${hasYards ? `<tr class="meta-row"><td class="score-label-c">Yards</td>${holes.map((h) => `<td class="num hole-c">${h.yards ?? "—"}</td>`).join("")}<td class="num score-end-c">${nineYards ?? "—"}</td>${heading ? "" : `<td class="score-end-c"></td>`}</tr>` : ""}
+          <tr class="meta-row"><td class="score-label-c">Par</td>${holes.map((h) => parStrokeCell(week, h, p1, p2)).join("")}<td class="num score-end-c">${ninePar}</td>${heading ? "" : `<td class="score-end-c"></td>`}</tr>
+          <tr class="meta-row"><td class="score-label-c">SI</td>${holes.map((h) => `<td class="num hole-c">${h.si ?? ""}</td>`).join("")}<td class="score-end-c"></td>${heading ? "" : `<td class="score-end-c"></td>`}</tr>
+          ${p1 ? `<tr><td class="score-label-c">${playerTone(p1, 1)} <span class="muted">Hcp ${p1.playing ?? p1.handicap ?? ""}</span></td>${holes.map((_, i) => cell(p1, offset + i)).join("")}<td class="num score-end-c"></td>${heading ? "" : `<td class="score-end-c"></td>`}</tr>` : ""}
+          ${p2 ? `<tr><td class="score-label-c">${playerTone(p2, 2)} <span class="muted">Hcp ${p2.playing ?? p2.handicap ?? ""}</span></td>${holes.map((_, i) => cell(p2, offset + i)).join("")}<td class="num score-end-c"></td>${heading ? "" : `<td class="score-end-c"></td>`}</tr>` : ""}
+          <tr class="team-row"><td class="score-label-c">Team gross</td>${sliceRes.map((h) => `<td class="num hole-c">${h.teamGross ?? "—"}</td>`).join("")}<td class="num score-end-c">${heading ? "—" : (card.result?.teamGross ?? "—")}</td>${heading ? "" : `<td class="num score-end-c ${parClass(card.result?.grossToPar)}">${esc(formatToPar(card.result?.grossToPar))}</td>`}</tr>
+          <tr class="team-row"><td class="score-label-c">Team net</td>${sliceRes.map((h) => `<td class="num hole-c">${h.teamNet ?? "—"}</td>`).join("")}<td class="num score-end-c">${heading ? "—" : (card.result?.teamNet ?? "—")}</td>${heading ? "" : `<td class="num score-end-c ${parClass(card.result?.netToPar)}">${esc(formatToPar(card.result?.netToPar))}</td>`}</tr>
         </tbody>
       </table>
     </div>
