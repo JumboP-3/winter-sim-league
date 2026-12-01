@@ -128,7 +128,7 @@ function supabaseApi(config) {
       photo: c.photo || null,
       photoCredit: c.photo_credit ?? c.photoCredit ?? null,
       sources: c.sources || [],
-      verification: c.verification || null,
+      verification: c.verification || c.verified || null,
       verificationNote: c.verification_note ?? c.verificationNote ?? null,
     };
   }

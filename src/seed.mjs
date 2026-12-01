@@ -181,7 +181,7 @@ export function seedSeason(db, { schedulePath = SCHEDULE_PATH } = {}) {
       photo: course.photo,
       photoCredit: course.photoCredit,
       sources: course.sources,
-      verification: course.verification,
+      verification: course.verification || course.verified,
       verificationNote: course.verificationNote,
       isExample: false,
     });

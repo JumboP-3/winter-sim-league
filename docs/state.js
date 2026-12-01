@@ -110,6 +110,12 @@ export function buildPublicState({ settings, teams, players, courses, weeks, sco
     ...DEFAULT_SETTINGS,
     ...settings,
   };
+  weeks = [...(weeks || [])].sort((a, b) => {
+    const ta = new Date(a.opensAt || a.opens_at || 0).getTime();
+    const tb = new Date(b.opensAt || b.opens_at || 0).getTime();
+    if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) return ta - tb;
+    return String(a.label || "").localeCompare(String(b.label || ""), undefined, { numeric: true });
+  });
   const weeksView = weeks.map((w) => {
     const course = courses.find((c) => c.id === w.courseId);
     const teeName = w.teeName || w.tee_name || course?.defaultTee || course?.default_tee || null;
@@ -137,7 +143,7 @@ export function buildPublicState({ settings, teams, players, courses, weeks, sco
       photo: course?.photo || null,
       photoCredit: course?.photoCredit || course?.photo_credit || null,
       sources: course?.sources || [],
-      verification: course?.verification || null,
+      verification: course?.verification || course?.verified || null,
       verificationNote: course?.verificationNote || course?.verification_note || null,
     };
   });
@@ -250,7 +256,7 @@ export function buildPublicState({ settings, teams, players, courses, weeks, sco
       photo: c.photo || null,
       photoCredit: c.photoCredit || c.photo_credit || null,
       sources: c.sources || [],
-      verification: c.verification || null,
+      verification: c.verification || c.verified || null,
       verificationNote: c.verificationNote || c.verification_note || null,
       isExample: Boolean(c.isExample),
     })),

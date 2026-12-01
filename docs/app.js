@@ -241,30 +241,56 @@ function parClass(n) {
   return "to-par";
 }
 
+function weekNumber(week) {
+  if (week?.isMasters) return 14;
+  const m = String(week?.label || "").match(/(\d+)/);
+  return m ? Number(m[1]) : 0;
+}
+
+function weekIsOpened(week, now = new Date()) {
+  if (!week?.opensAt) return false;
+  const t = new Date(week.opensAt);
+  return Number.isFinite(t.getTime()) && t <= now;
+}
+
 function weekBreakdown(rows, weeks) {
   if (!weeks.length || !rows.length) return "";
+  const s = state.data?.settings || {};
+  const dropStart = s.dropStartWeek ?? 8;
+  const drops = s.drops ?? 3;
+  const now = new Date(state.data?.serverTime || Date.now());
   return `
     <div class="panel">
       <h2>Week by week</h2>
-      <p class="muted">Numbers are FedEx-style points. Struck-through weeks are dropped. A dash is a missed or incomplete week (0 points).</p>
+      <p class="muted">Numbers are FedEx-style points. Struck-through weeks are dropped. A dash is a missed or incomplete week (0 points). Blank cells are weeks that have not opened yet.</p>
+      <p class="drops-note">Every week counts until week ${dropStart}, so early standings show every result — after week 3, a team with two wins is ahead of a team with one win and two misses, not tied. From week ${dropStart} on, each team’s ${drops} lowest weeks drop. Any week can be dropped, including a missed week 1 and The Masters. A missed week is worth 0.</p>
       <div class="table-wrap">
-        <table class="sheet">
+        <table class="sheet week-by-week">
           <thead>
             <tr>
               <th>Team</th>
-              ${weeks.map((w) => `<th class="num">${esc(w.label)}${w.isMasters ? "<br><span class=\"muted\">Masters</span>" : ""}</th>`).join("")}
+              ${weeks.map((w) => {
+                const n = weekNumber(w);
+                const marks = [];
+                if (w.isMasters) marks.push("Masters");
+                if (n === dropStart) marks.push("Drops start");
+                const sub = marks.length ? `<br><span class="muted">${marks.join(" · ")}</span>` : "";
+                return `<th class="num${n === dropStart ? " drop-start" : ""}">${esc(w.label)}${sub}</th>`;
+              }).join("")}
             </tr>
           </thead>
           <tbody>
-            ${rows.map((t) => `
-              <tr>
-                <td>${esc(t.name)}</td>
-                ${(t.weekly || []).map((w) => {
-                  const val = w.missed ? "—" : formatPoints(w.points);
-                  return `<td class="num ${w.dropped ? "dropped" : ""}">${esc(val)}</td>`;
-                }).join("")}
-              </tr>
-            `).join("")}
+            ${rows.map((team) => {
+              const byId = Object.fromEntries((team.weekly || []).map((w) => [w.weekId, w]));
+              const cells = weeks.map((w) => {
+                const cell = byId[w.id];
+                const opened = weekIsOpened(w, now);
+                if (!opened && !cell) return `<td class="num"></td>`;
+                if (!cell || cell.missed) return `<td class="num">—</td>`;
+                return `<td class="num ${cell.dropped ? "dropped" : ""}">${esc(formatPoints(cell.points))}</td>`;
+              }).join("");
+              return `<tr><td>${esc(team.name)}</td>${cells}</tr>`;
+            }).join("")}
           </tbody>
         </table>
       </div>
@@ -272,20 +298,9 @@ function weekBreakdown(rows, weeks) {
   `;
 }
 
-function photoCreditHtml(credit) {
-  if (!credit) return "";
-  const author = credit.author || "Unknown";
-  const license = credit.license || "";
-  const page = credit.page || credit.licenseUrl || "";
-  const lic = credit.licenseUrl ? `<a href="${esc(credit.licenseUrl)}" target="_blank" rel="noopener noreferrer">${esc(license)}</a>` : esc(license);
-  const src = page ? `<a href="${esc(page)}" target="_blank" rel="noopener noreferrer">${esc(author)}</a>` : esc(author);
-  const note = credit.note ? ` ${esc(credit.note)}` : "";
-  return `<figcaption>Photo: ${src}${license ? ` · ${lic}` : ""}${note} Via Wikimedia Commons.</figcaption>`;
-}
-
 function scheduleCardPhoto(week) {
   if (week.photo) {
-    return `<figure class="course-photo"><img src="${esc(week.photo)}" alt="${esc(week.courseName)}" width="1400" height="900" />${photoCreditHtml(week.photoCredit)}</figure>`;
+    return `<figure class="course-photo"><img src="${esc(week.photo)}" alt="${esc(week.courseName)}" width="1400" height="875" /></figure>`;
   }
   return `<div class="course-photo placeholder" role="img" aria-label="${esc(week.courseName)}">
     <span class="kicker">${esc(week.label)}</span>
@@ -330,14 +345,12 @@ function renderSchedule() {
     <h1>Courses</h1>
     <p class="lede">Fourteen weeks, starting early January 2027. Each week is a nine except the final week, <strong>The Masters</strong> at Pebble Beach, which is a full 18. Tees default to a mid-length men’s set around 6,200–6,600 yards. The commissioner can change the tees, or any hole’s par and stroke index, if Trackman differs from the published card.</p>
     ${alerts()}
-    ${weeks.length ? `<div class="schedule-grid">${weeks.map(scheduleWeekCard).join("")}</div>
-      <p class="muted schedule-credits-note">Course photos are stored on this site from Wikimedia Commons under free licenses, with credit on each card. Weeks without a freely licensed photo use a placeholder.</p>`
+    ${weeks.length ? `<div class="schedule-grid">${weeks.map(scheduleWeekCard).join("")}</div>`
       : `<div class="panel"><p>The commissioner has not published a schedule yet.</p></div>`}
   `;
 }
 
 function scheduleWeekCard(w) {
-  const sources = (w.sources || []).map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.label)}</a>`).join(" · ");
   const unverified = w.verification && (w.verification.par === false || w.verification.si === false || w.verification.tees === false);
   return `
     <article class="panel schedule-card">
@@ -349,7 +362,6 @@ function scheduleWeekCard(w) {
       <p><strong>${teeBlurb(w) || "Tees to be set"}</strong></p>
       ${unverified ? `<p class="muted">${esc(w.verificationNote || "Confirm this card on Trackman.")}</p>` : ""}
       ${scheduleScorecard(w)}
-      ${sources ? `<p class="muted credit-links">Scorecard: ${sources}</p>` : ""}
     </article>`;
 }
 
@@ -370,7 +382,7 @@ function renderWeek() {
       ${weeks.map((w) => `<button data-week="${w.id}" class="${w.id === week?.id ? "active" : ""}">${esc(w.label)}</button>`).join("") || `<span class="muted">No weeks yet.</span>`}
     </div>
     ${week ? `<div class="panel"><div class="row" style="align-items:center;justify-content:space-between">
-      <div>${statusPill(week.status)} <span class="muted">Entry window closes ${esc(formatWhen(week.status?.deadline, d.settings.timezone))} (America/New_York).</span></div>
+      <div>${statusPill(week.status)} <span class="muted">Entry window closes ${esc(formatWhen(week.status?.deadline, d.settings.timezone))}.</span></div>
     </div></div>` : ""}
     ${canEnter && week ? renderEntryForm(week, myCard) : !state.user && week ? `<div class="notice">Sign in to enter your team’s scores while the window is open. Standings stay public.</div>` : ""}
     ${week ? renderField(week) : ""}
@@ -500,6 +512,48 @@ function renderField(week) {
   `;
 }
 
+
+function renderCredits() {
+  const weeks = state.data?.weeks || [];
+  const seen = new Set();
+  const courses = [];
+  for (const w of weeks) {
+    const key = w.courseId || w.slug || w.courseName;
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    courses.push(w);
+  }
+  const photoRows = courses.map((w) => {
+    const c = w.photoCredit || {};
+    const parts = [c.author, c.source, c.license].filter(Boolean).map((x) => esc(x));
+    const link = c.page ? `<a href="${esc(c.page)}" target="_blank" rel="noopener noreferrer">${esc(c.page)}</a>` : "";
+    const note = c.note ? `<div class="muted">${esc(c.note)}</div>` : "";
+    return `<li><strong>${esc(w.courseName)}</strong>${parts.length ? ` — ${parts.join(" · ")}` : ""}${link ? `<div>${link}</div>` : ""}${note}</li>`;
+  }).join("");
+  const cardRows = courses.map((w) => {
+    const sources = (w.sources || []).map((s) => {
+      const label = esc(s.label || s.url || "Source");
+      return s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${label}</a>` : label;
+    }).join(" · ");
+    const note = w.verificationNote ? `<div class="muted">${esc(w.verificationNote)}</div>` : "";
+    return `<li><strong>${esc(w.courseName)}</strong>${sources ? ` — ${sources}` : " — no public source listed"}${note}</li>`;
+  }).join("");
+  app.innerHTML = `
+    <p class="kicker">Sources</p>
+    <h1>Credits</h1>
+    <p class="lede">Photo and scorecard sources for the 2027 schedule. Course cards on the site do not carry these links.</p>
+    ${alerts()}
+    <div class="panel">
+      <h2>Photos</h2>
+      <ul class="credits-list">${photoRows || "<li>No course photos are on file.</li>"}</ul>
+    </div>
+    <div class="panel">
+      <h2>Scorecards</h2>
+      <ul class="credits-list">${cardRows || "<li>No scorecard sources are on file.</li>"}</ul>
+    </div>
+  `;
+}
+
 function renderHow() {
   const s = state.data?.settings || {};
   const pct = s.allowancePercent ?? 80;
@@ -546,7 +600,8 @@ function renderHow() {
     </div>
     <div class="panel how-block">
       <h2>Dropped weeks</h2>
-      <p>Every week counts until week <strong>${dropStart}</strong>. From week ${dropStart} onward, each team’s <strong>${drops} lowest-point weeks are dropped</strong>, including The Masters if that is one of them. A missed week (0 points) is usually dropped first. If a team misses more weeks than they can drop, the leftover misses stay in the total as 0 points.</p>
+      <p>Drops are delayed until week <strong>${dropStart}</strong> so that early standings reflect every week played. After week 3, a team with two wins (1,000 points) is ahead of a team with one win and two missed weeks (500 points) — they are not tied.</p>
+      <p>From week ${dropStart} onward, each team’s <strong>${drops} lowest-point weeks are dropped</strong>. Any week can be one of those drops, including a missed week 1 and The Masters. A missed week is worth <strong>0 points</strong>. If a team misses more weeks than they can drop, the leftover misses stay in the total as 0 points.</p>
     </div>
     <div class="panel how-block">
       <h2>Sign-in</h2>
@@ -1133,6 +1188,7 @@ function render() {
     return;
   }
   if (state.view === "schedule") return renderSchedule();
+  if (state.view === "credits") return renderCredits();
   if (state.view === "week") return renderWeek();
   if (state.view === "how") return renderHow();
   if (state.view === "signin") return renderAuth("signin");

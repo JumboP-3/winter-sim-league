@@ -86,7 +86,7 @@
         "si": true,
         "tees": true
       },
-      "verificationNote": "Official St Andrews Links Old Course scorecard, 2026 (Black/Blue/Green mens card).",
+      "verificationNote": "Official St Andrews Links Old Course scorecard, 2026 (Black/Blue/Green men's card). Per-hole par, men's stroke index, Blue yardages (6,355), and ratings were rechecked against that PDF. BlueGolf championship tees use a different SI and are not used here.",
       "sources": [
         {
           "label": "Official 2026 scorecard PDF (St Andrews Links)",
@@ -183,10 +183,16 @@
       "photoCredit": {
         "author": "Eddy23",
         "license": "CC BY-SA 4.0",
-        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-        "title": "File:Swilcan Bridge at St. Andrews.jpg",
-        "page": "https://commons.wikimedia.org/wiki/File%3ASwilcan_Bridge_at_St._Andrews.jpg",
-        "note": null
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "title": "Swilcan Bridge at St. Andrews",
+        "page": "https://commons.wikimedia.org/wiki/File:Swilcan_Bridge_at_St._Andrews.jpg",
+        "source": "Wikimedia Commons",
+        "note": "The Swilcan Bridge on the Old Course, a tighter crop of a high-resolution original."
+      },
+      "verification": {
+        "par": true,
+        "si": true,
+        "tees": true
       }
     },
     {
@@ -272,176 +278,159 @@
       "backPar": 35,
       "verified": {
         "par": true,
-        "si": true,
+        "si": false,
         "tees": true
       },
-      "verificationNote": "Hole pars match the official Sea Island Seaside hole list. Stroke indexes and tee yardages from GolfPass (consistent with those pars). Front nine is par 35, not 36.",
+      "verificationNote": "Hole pars and per-hole yardages are from the official Sea Island Seaside hole guide. Front nine is par 35, not 36; official Blue totals 6,707 yards. Stroke index is from GolfPass; Par The Course publishes a different SI (hole 4 is SI 1 on both, but other holes disagree). Published rating/slope tables do not match these official yardage totals, so ratings are omitted. Confirm SI and the Trackman tee on Trackman.",
       "sources": [
         {
-          "label": "Sea Island Resort \u2014 Seaside hole list",
+          "label": "Sea Island Resort \u2014 Seaside hole list (par and yardages)",
           "url": "https://www.seaisland.com/golf/courses/seaside/"
         },
         {
-          "label": "GolfPass Seaside scorecard",
+          "label": "GolfPass Seaside scorecard (stroke index)",
           "url": "https://www.golfpass.com/travel-advisor/courses/414-seaside-at-sea-island-golf-club/scorecard-and-layout"
         }
       ],
       "tees": [
         {
-          "name": "Red",
-          "yards": [
-            414,
-            390,
-            204,
-            431,
-            404,
-            168,
-            551,
-            365,
-            436,
-            417,
-            423,
-            223,
-            404,
-            441,
-            549,
-            407,
-            191,
-            465
-          ],
-          "total": 6883
-        },
-        {
           "name": "Blue",
           "yards": [
-            394,
-            378,
-            190,
-            421,
-            375,
-            162,
-            550,
-            343,
             410,
-            410,
-            401,
-            207,
-            398,
-            400,
-            544,
-            377,
-            173,
-            435
+            380,
+            204,
+            422,
+            388,
+            165,
+            549,
+            351,
+            437,
+            419,
+            418,
+            208,
+            392,
+            409,
+            539,
+            403,
+            175,
+            438
           ],
-          "total": 6568,
-          "rating": 72.3,
-          "slope": 137
+          "total": 6707
         },
         {
           "name": "White",
           "yards": [
-            387,
-            370,
-            180,
-            411,
-            352,
-            139,
-            518,
-            328,
-            400,
-            399,
-            388,
+            392,
+            372,
             190,
-            389,
-            357,
-            520,
-            363,
-            160,
-            426
+            408,
+            365,
+            156,
+            521,
+            331,
+            405,
+            391,
+            399,
+            191,
+            381,
+            360,
+            529,
+            375,
+            161,
+            425
           ],
-          "total": 6277,
-          "rating": 69.2,
-          "slope": 129
+          "total": 6352
         },
         {
           "name": "Green",
           "yards": [
-            380,
-            344,
-            170,
-            393,
-            329,
-            123,
-            478,
-            307,
-            390,
-            379,
-            342,
-            178,
+            376,
+            348,
+            175,
+            385,
+            356,
+            137,
+            480,
+            309,
+            394,
+            376,
+            355,
+            179,
+            362,
+            349,
+            512,
             364,
-            344,
-            505,
-            346,
-            130,
-            393
+            139,
+            401
           ],
-          "total": 5895,
-          "rating": 71.1,
-          "slope": 135
+          "total": 5997
         },
         {
           "name": "Black",
           "yards": [
-            373,
+            364,
             303,
-            160,
-            337,
-            324,
-            107,
-            447,
-            297,
+            163,
+            344,
+            335,
+            122,
+            449,
+            296,
             345,
-            368,
-            331,
-            158,
-            267,
-            298,
-            464,
-            342,
-            117,
+            314,
+            338,
+            160,
+            269,
+            310,
+            469,
+            347,
+            122,
             381
           ],
-          "total": 5419
+          "total": 5431
         },
         {
           "name": "Gold",
           "yards": [
             340,
-            288,
-            131,
-            326,
-            283,
-            102,
-            408,
-            259,
+            286,
+            140,
+            336,
+            290,
+            103,
+            413,
+            263,
             330,
-            297,
+            268,
             276,
-            137,
-            249,
-            291,
-            398,
-            258,
-            101,
-            339
+            136,
+            251,
+            305,
+            406,
+            260,
+            105,
+            341
           ],
-          "total": 4813
+          "total": 4849
         }
       ],
       "defaultTee": "Blue",
-      "defaultTeeReason": "Blue is 6,568 yards, in the mid-length window; White (6,277) is also mid-length. Defaulted to Blue as the typical mid/upper mens tee.",
-      "photo": null,
-      "photoCredit": null
+      "defaultTeeReason": "Official hole-page Blue tees are 6,707 yards, just over the 6,200\u20136,600 window. Official White (6,352) sits in the window if the group prefers a shorter mid set. Older GolfPass Blue yardages (6,568) did not match the club's hole pages and were replaced.",
+      "photo": "img/courses/sea-island-seaside.jpg",
+      "photoCredit": {
+        "author": "Sea Island Resort",
+        "license": "All rights reserved; used with credit for this private league",
+        "licenseUrl": null,
+        "title": "Seaside Course aerial overview",
+        "page": "https://www.seaisland.com/golf/courses/seaside/",
+        "source": "Sea Island Resort",
+        "note": "Official aerial of the Seaside course, marsh bridges, and the coast."
+      },
+      "verification": {
+        "par": true,
+        "si": false,
+        "tees": true
+      }
     },
     {
       "slug": "valhalla",
@@ -529,14 +518,22 @@
         "si": true,
         "tees": true
       },
-      "verificationNote": "Pars match the club's published hole descriptions (e.g. hole 2 is a par 5). Full par and SI from GolfPass.",
+      "verificationNote": "Pars match the club's hole descriptions (hole 2 is a par 5) and agree with GolfPass, BlueGolf, and Ariad. Men's stroke index is the same on GolfPass, BlueGolf, and Ariad. Tee yardages and ratings are from BlueGolf's detailed card and the USGA National Course Rating Database (Green 6,436, 73.1/145), not the older GolfPass totals.",
       "sources": [
         {
           "label": "Valhalla Golf Club hole guide",
           "url": "https://www.valhallagolfclub.com/golf"
         },
         {
-          "label": "GolfPass Valhalla scorecard",
+          "label": "USGA National Course Rating Database",
+          "url": "https://ncrdb.usga.org/courseTeeInfo?CourseID=11595"
+        },
+        {
+          "label": "BlueGolf Valhalla detailed scorecard",
+          "url": "https://course.bluegolf.com/bluegolf/course/course/valhallagcky/detailedscorecard.htm"
+        },
+        {
+          "label": "GolfPass Valhalla scorecard (SI and par)",
           "url": "https://www.golfpass.com/travel-advisor/courses/6697-valhalla-golf-club/scorecard-and-layout"
         }
       ],
@@ -544,128 +541,177 @@
         {
           "name": "Gold",
           "yards": [
-            495,
-            530,
-            210,
-            375,
-            460,
-            495,
-            600,
-            190,
-            415,
-            595,
-            210,
+            491,
+            526,
+            204,
+            365,
+            450,
             490,
-            355,
-            255,
+            583,
+            185,
+            411,
+            582,
+            211,
+            486,
+            356,
+            251,
             435,
-            515,
-            475,
-            575
+            512,
+            464,
+            573
           ],
-          "total": 7675
+          "total": 7575,
+          "rating": 78.5,
+          "slope": 155
         },
         {
           "name": "Black",
           "yards": [
-            415,
+            413,
             500,
-            200,
-            350,
+            195,
+            344,
+            407,
+            472,
+            502,
+            174,
+            406,
+            547,
+            201,
+            446,
+            342,
+            208,
             405,
-            475,
-            505,
-            175,
-            410,
-            555,
-            200,
-            445,
-            350,
-            215,
-            410,
-            440,
+            442,
             430,
-            540
+            525
           ],
-          "total": 7020
+          "total": 6959,
+          "rating": 75.6,
+          "slope": 151
         },
         {
           "name": "Green",
           "yards": [
-            390,
-            475,
+            375,
+            468,
             170,
-            325,
-            400,
-            450,
-            500,
-            160,
-            385,
-            520,
-            190,
+            316,
+            392,
+            448,
+            497,
+            156,
+            384,
+            508,
+            189,
             420,
-            325,
-            165,
+            317,
+            161,
             380,
-            400,
-            390,
-            480
+            393,
+            385,
+            477
           ],
-          "total": 6525
+          "total": 6436,
+          "rating": 73.1,
+          "slope": 145
+        },
+        {
+          "name": "Blue/Green Combo",
+          "yards": [
+            375,
+            468,
+            156,
+            316,
+            371,
+            420,
+            483,
+            145,
+            288,
+            508,
+            162,
+            383,
+            317,
+            148,
+            380,
+            345,
+            356,
+            431
+          ],
+          "total": 6052,
+          "rating": 71.3,
+          "slope": 138
         },
         {
           "name": "Blue",
           "yards": [
-            345,
-            455,
-            160,
-            300,
-            380,
+            337,
+            449,
+            156,
+            294,
+            371,
             420,
-            490,
-            150,
-            295,
-            475,
-            165,
-            385,
-            285,
-            155,
-            350,
-            355,
-            360,
-            440
+            483,
+            145,
+            288,
+            467,
+            162,
+            383,
+            280,
+            148,
+            336,
+            345,
+            356,
+            431
           ],
-          "total": 5965
+          "total": 5851,
+          "rating": 70.5,
+          "slope": 134
         },
         {
           "name": "Silver",
           "yards": [
-            310,
+            309,
             410,
-            115,
-            205,
+            112,
+            202,
             305,
-            340,
-            460,
-            130,
-            295,
-            410,
-            150,
-            330,
+            336,
+            459,
+            127,
+            288,
+            409,
+            147,
+            327,
             210,
-            135,
+            134,
             290,
-            315,
+            314,
             280,
-            395
+            393
           ],
-          "total": 5085
+          "total": 5052,
+          "rating": 66.5,
+          "slope": 126
         }
       ],
       "defaultTee": "Green",
-      "defaultTeeReason": "Green is 6,525 yards, in the mid-length 6,200\u20136,600 window.",
-      "photo": null,
-      "photoCredit": null
+      "defaultTeeReason": "Green is 6,436 yards on the USGA/BlueGolf card, in the mid-length 6,200\u20136,600 window. Earlier GolfPass Green yardages (6,525) did not match the USGA rated length and were replaced.",
+      "photo": "img/courses/valhalla.jpg",
+      "photoCredit": {
+        "author": "Trackman",
+        "license": "All rights reserved; used with credit for this private league",
+        "licenseUrl": null,
+        "title": "Valhalla Golf Club (Trackman render)",
+        "page": "https://www.trackman.com/blog/must-play-courses-ryder-cup-edition",
+        "source": "Trackman",
+        "note": "Trackman Visual Golf render of Valhalla, looking toward the clubhouse."
+      },
+      "verification": {
+        "par": true,
+        "si": true,
+        "tees": true
+      }
     },
     {
       "slug": "pga-national-champion",
@@ -753,7 +799,7 @@
         "si": true,
         "tees": true
       },
-      "verificationNote": "Resort card is par 72 (official resort totals). Hole pars and SI from GolfPass and TheGrint, which agree. The PGA Tour / Cognizant setup is sometimes par 71 (hole 6 as a par 4); the league uses the regular resort card. Confirm on Trackman.",
+      "verificationNote": "Official resort card is par 72. Tee 2 is 6,348 yards, 71.9/136, matching the official PGA National totals, GolfPass, and BlueGolf hole-by-hole. The PGA Tour / Cognizant setup is sometimes par 71 (hole 6 as a par 4); the league uses the regular resort card.",
       "sources": [
         {
           "label": "PGA National Resort \u2014 The Champion",
@@ -924,8 +970,21 @@
       ],
       "defaultTee": "Tee 2",
       "defaultTeeReason": "Tee 2 is 6,348 yards, in the mid-length window.",
-      "photo": null,
-      "photoCredit": null
+      "photo": "img/courses/pga-national-champion.jpg",
+      "photoCredit": {
+        "author": "PGA National Resort",
+        "license": "All rights reserved; used with credit for this private league",
+        "licenseUrl": null,
+        "title": "The Champion Course aerial",
+        "page": "https://www.pgaresort.com/golf/courses/champion",
+        "source": "PGA National Resort",
+        "note": "Official aerial of the Champion Course and its water holes."
+      },
+      "verification": {
+        "par": true,
+        "si": true,
+        "tees": true
+      }
     },
     {
       "slug": "muirfield-village",
@@ -1013,7 +1072,7 @@
         "si": true,
         "tees": true
       },
-      "verificationNote": "Hole pars match the official 2025 Memorial Tournament scorecard. Mens SI from GolfPass and BlueGolf, which agree. Wikipedia lists a different SI; the league uses the two agreeing scorecard databases. Confirm on Trackman.",
+      "verificationNote": "Hole pars match the official 2025 Memorial Tournament scorecard. Men's SI and White tee yardages (6,430, 72.1/144) agree on GolfPass and BlueGolf. Wikipedia lists a different SI; the league uses the two agreeing scorecard databases. Confirm SI on Trackman.",
       "sources": [
         {
           "label": "Official 2025 Memorial Tournament scorecard (pars)",
@@ -1160,12 +1219,18 @@
       "defaultTeeReason": "White is 6,430 yards, in the mid-length window.",
       "photo": "img/courses/muirfield-village.jpg",
       "photoCredit": {
-        "author": "Nheyob",
-        "license": "CC BY-SA 4.0",
-        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-        "title": "File:Muirfield Village Golf Club (Dublin, Ohio).jpg",
-        "page": "https://commons.wikimedia.org/wiki/File%3AMuirfield_Village_Golf_Club_%28Dublin%2C_Ohio%29.jpg",
-        "note": "Club entrance and clubhouse, with the course visible behind the sign."
+        "author": "The Memorial Tournament",
+        "license": "All rights reserved; used with credit for this private league",
+        "licenseUrl": null,
+        "title": "Muirfield Village Golf Club",
+        "page": "https://www.thememorialtournament.com/",
+        "source": "The Memorial Tournament presented by Workday",
+        "note": "Course view of the creek hole at Muirfield Village, from Memorial Tournament photography."
+      },
+      "verification": {
+        "par": true,
+        "si": true,
+        "tees": true
       }
     },
     {
@@ -1254,7 +1319,7 @@
         "si": false,
         "tees": true
       },
-      "verificationNote": "Pars (36\u201335, par 71) match the official Bandon hole guide and published cards. SI and tee yardages from Golf Handicapp; another map source disagrees about which hole is SI 1 (4 vs 7). Flagged: confirm SI on Trackman. Back nine is par 35.",
+      "verificationNote": "Pars (36\u201335, par 71) and Black tee yardages (6,633) match the official Bandon hole guide and Golf Handicapp. SI is from Golf Handicapp (SI 1 = 4th). Another map source has been reported to put SI 1 on a different hole (4 vs 7). Confirm stroke index on Trackman. No men's tee sits inside 6,200\u20136,600; Black is the closest.",
       "sources": [
         {
           "label": "Bandon Dunes \u2014 Pacific Dunes",
@@ -1349,12 +1414,18 @@
       "defaultTeeReason": "No published mens tee sits inside 6,200\u20136,600. Black (6,633) is the closest mens set; Gold is 5,775.",
       "photo": "img/courses/pacific-dunes.jpg",
       "photoCredit": {
-        "author": "Visitor7",
-        "license": "CC BY-SA 3.0",
-        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
-        "title": "File:Bandon Dunes Resort-7.jpg",
-        "page": "https://commons.wikimedia.org/wiki/File%3ABandon_Dunes_Resort-7.jpg",
-        "note": "Photograph is of Bandon Dunes Golf Resort and is not confirmed as Pacific Dunes specifically."
+        "author": "Bandon Dunes Golf Resort",
+        "license": "All rights reserved; used with credit for this private league",
+        "licenseUrl": null,
+        "title": "Pacific Dunes course preview",
+        "page": "https://bandondunesgolf.com/golf/golf-courses/pacific-dunes-golf-course/",
+        "source": "Bandon Dunes Golf Resort",
+        "note": "Official high view of Pacific Dunes greens, bunkers, dunes, and the Oregon coast."
+      },
+      "verification": {
+        "par": true,
+        "si": false,
+        "tees": true
       }
     },
     {
@@ -1367,7 +1438,7 @@
           "si": 1
         },
         {
-          "par": 4,
+          "par": 5,
           "si": 3
         },
         {
@@ -1435,57 +1506,124 @@
           "si": 18
         }
       ],
-      "par": 71,
-      "frontPar": 34,
+      "par": 72,
+      "frontPar": 35,
       "backPar": 37,
       "verified": {
-        "par": false,
+        "par": true,
         "si": false,
-        "tees": false
+        "tees": true
       },
-      "verificationNote": "Composite is a blend of East and West nines (official club page). A published composite card gives par 71 (front 34 / back 37) with odd SI on the front and even SI on the back, and 6,401 yards. This is NOT from the official club scorecard PDF. Confirm par, SI, and tees on Trackman before locking the week.",
+      "verificationNote": "Par is 72 (35\u201337), with hole 2 a par 5, matching the official men's Composite handicap chart (Par 72) and two third-party cards. An earlier third-party card that showed par 71 had used meters as yards and is not used. Blue yardages are from the official Composite hole pages (7,007 yards; official Blue rating 74 / slope 132). White 6,757 is from a USGA/GA listing, not the official hole pages. Stroke index is still unconfirmed: the only published SI found was an odd-front/even-back pattern on that same incorrect third-party card. Confirm SI and the Trackman tee name on Trackman before locking the week.",
       "sources": [
         {
-          "label": "Royal Melbourne \u2014 The Composite Course",
+          "label": "Royal Melbourne \u2014 The Composite Course (official hole yardages)",
           "url": "https://www.royalmelbourne.com.au/courses/the-composite-course/"
         },
         {
-          "label": "Published composite scorecard (Golfify)",
-          "url": "https://www.golfify.io/courses/royal-melbourne-golf-club-composite"
+          "label": "Official men's Composite handicap chart (par 72, Blue 74/132)",
+          "url": "https://www.royalmelbourne.com.au/wp-content/uploads/2026/02/Daily-Handicap-Charts-Mens-Composite-Course.pdf"
+        },
+        {
+          "label": "Golf Improvement Composite scorecard (White yards and hole pars)",
+          "url": "https://golfimprovement.ai/course/12022-royal-melbourne-gc-composite-course"
         }
       ],
       "tees": [
         {
-          "name": "Composite (published)",
+          "name": "Blue",
           "yards": [
-            392,
-            449,
-            304,
-            402,
-            161,
-            391,
-            135,
-            285,
-            416,
-            435,
-            401,
-            396,
-            324,
-            461,
-            350,
-            184,
-            520,
-            395
+            429,
+            491,
+            333,
+            440,
+            176,
+            428,
+            148,
+            317,
+            455,
+            476,
+            439,
+            433,
+            354,
+            504,
+            383,
+            201,
+            568,
+            432
           ],
-          "total": 6401,
+          "total": 7007,
           "rating": 74,
           "slope": 132
+        },
+        {
+          "name": "White",
+          "yards": [
+            411,
+            447,
+            325,
+            432,
+            164,
+            409,
+            133,
+            307,
+            448,
+            467,
+            434,
+            424,
+            339,
+            504,
+            373,
+            190,
+            529,
+            421
+          ],
+          "total": 6757,
+          "rating": 73.2,
+          "slope": 131
+        },
+        {
+          "name": "Red",
+          "yards": [
+            361,
+            417,
+            310,
+            405,
+            142,
+            369,
+            126,
+            257,
+            406,
+            456,
+            417,
+            388,
+            312,
+            403,
+            346,
+            175,
+            463,
+            400
+          ],
+          "total": 6153
         }
       ],
-      "defaultTee": "Composite (published)",
-      "defaultTeeReason": "Only published set found is 6,401 yards, in the mid-length window. Confirm the Trackman tee names.",
-      "photo": null,
-      "photoCredit": null
+      "defaultTee": "White",
+      "defaultTeeReason": "Official club hole pages publish two yardage columns: Blue at 7,007 yards and a shorter set at 6,153 yards. A third-party USGA/GA listing also has a men's White set at 6,757 yards (73.2/131), the closest mid-length men's tee. It is a little over 6,600. The previous 6,401-yard card used official meters labeled as yards and is removed.",
+      "photo": "img/courses/royal-melbourne-composite.jpg",
+      "photoCredit": {
+        "author": "William Watt / The Royal Melbourne Golf Club",
+        "license": "All rights reserved; used with credit for this private league",
+        "licenseUrl": null,
+        "title": "Royal Melbourne West / Composite holes",
+        "page": "https://www.royalmelbourne.com.au/courses/the-composite-course/",
+        "source": "The Royal Melbourne Golf Club",
+        "note": "Official high view of the course looking toward the coast, photographed by William Watt."
+      },
+      "verification": {
+        "par": true,
+        "si": false,
+        "tees": true
+      }
     },
     {
       "slug": "bethpage-black",
@@ -1573,7 +1711,7 @@
         "si": false,
         "tees": true
       },
-      "verificationNote": "Par 71 (36\u201335) is consistent across USGA NCRDB and published cards. SI is flagged: BlueGolf's 'actual scorecard' (SI 1 = 15th) disagrees with GolfPass (SI 1 = 4th). The league stores the BlueGolf card; confirm SI on Trackman. Back nine is par 35.",
+      "verificationNote": "Par 71 (36\u201335) is consistent across the USGA NCRDB and published cards. Yellow / Forward totals of 6,220 yards and 71.4/144 agree. Stroke index is flagged: BlueGolf's actual scorecard (SI 1 = 15th) disagrees with GolfPass (SI 1 = 4th). The league still stores the BlueGolf card. Confirm SI on Trackman. Back nine is par 35.",
       "sources": [
         {
           "label": "USGA National Course Rating Database (par 71)",
@@ -1672,12 +1810,18 @@
       "defaultTeeReason": "Yellow is 6,220 yards, in the mid-length window. White is 6,738, a bit long.",
       "photo": "img/courses/bethpage-black.jpg",
       "photoCredit": {
-        "author": "JazzyJoeyD",
-        "license": "CC BY-SA 4.0",
-        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-        "title": "File:Bethpage at the 2019 PGA Championship.jpg",
-        "page": "https://commons.wikimedia.org/wiki/File%3ABethpage_at_the_2019_PGA_Championship.jpg",
-        "note": "Welcome area at Bethpage State Park during the 2019 PGA Championship, not a hole view."
+        "author": "E S Lee",
+        "license": "CC BY 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+        "title": "Bethpage Black Course warning sign",
+        "page": "https://commons.wikimedia.org/wiki/File:Bethpage_Black_Course_warning_sign.jpg",
+        "source": "Wikimedia Commons",
+        "note": "The famous warning sign at the first tee of Bethpage Black."
+      },
+      "verification": {
+        "par": true,
+        "si": false,
+        "tees": true
       }
     },
     {
@@ -1762,58 +1906,139 @@
       "frontPar": 36,
       "backPar": 36,
       "verified": {
-        "par": false,
+        "par": true,
         "si": false,
-        "tees": false
+        "tees": true
       },
-      "verificationNote": "Official club site confirms a par-72 championship course and lists hole 1 as a par 4, but does not publish a full SI card. Hole pars and SI below are from a third-party card (Fairway Buds). Tee totals (White 6,590) come from Golf Venues; per-hole yards were not confirmed. Confirm everything on Trackman.",
+      "verificationNote": "Official club site confirms a par-72 course and championship length of 7,509 yards, matching GolfPass Gold. Hole pars and stroke index agree on GolfPass and Fairway Buds; the club does not publish a public SI card. Per-hole White yardages (6,505) are from GolfPass. Confirm the Trackman card, especially stroke index.",
       "sources": [
         {
-          "label": "Adare Manor \u2014 Our Course",
-          "url": "https://www.adaremanor.com/golf/our-course/"
+          "label": "Adare Manor \u2014 Course information",
+          "url": "https://www.adaremanor.com/golf/our-course/course-information/"
         },
         {
-          "label": "Fairway Buds scorecard (par and SI)",
+          "label": "GolfPass Adare Manor scorecard",
+          "url": "https://www.golfpass.com/travel-advisor/courses/25903-the-golf-course-at-adare-manor/scorecard-and-layout"
+        },
+        {
+          "label": "Fairway Buds scorecard (par and SI, agrees with GolfPass)",
           "url": "https://fairwaybuds.com/courses/the-golf-course-at-adare-manor.html"
-        },
-        {
-          "label": "Golf Venues tee totals",
-          "url": "https://golfvenues.co.uk/courses/adare-manor-hotel-golf-resort-adare-manor"
         }
       ],
       "tees": [
         {
-          "name": "Blue",
-          "yards": null,
-          "total": 7453,
-          "rating": 74,
-          "slope": 145
+          "name": "Gold",
+          "yards": [
+            433,
+            459,
+            412,
+            177,
+            421,
+            218,
+            535,
+            472,
+            633,
+            399,
+            224,
+            621,
+            454,
+            439,
+            347,
+            157,
+            523,
+            585
+          ],
+          "total": 7509
         },
         {
           "name": "White",
-          "yards": null,
-          "total": 6590,
-          "rating": 72,
-          "slope": 135
+          "yards": [
+            376,
+            398,
+            392,
+            155,
+            372,
+            183,
+            501,
+            412,
+            568,
+            375,
+            151,
+            492,
+            403,
+            377,
+            277,
+            155,
+            393,
+            525
+          ],
+          "total": 6505
         },
         {
-          "name": "Yellow",
-          "yards": null,
-          "total": 6053,
-          "rating": 72,
-          "slope": null
+          "name": "Green",
+          "yards": [
+            341,
+            343,
+            361,
+            135,
+            335,
+            155,
+            465,
+            357,
+            535,
+            347,
+            139,
+            455,
+            375,
+            329,
+            258,
+            129,
+            349,
+            452
+          ],
+          "total": 5860
+        },
+        {
+          "name": "Red",
+          "yards": [
+            294,
+            320,
+            322,
+            91,
+            292,
+            120,
+            424,
+            313,
+            446,
+            292,
+            132,
+            402,
+            324,
+            295,
+            234,
+            102,
+            309,
+            408
+          ],
+          "total": 5120
         }
       ],
       "defaultTee": "White",
-      "defaultTeeReason": "White is listed at 6,590 yards, in the mid-length window. Per-hole yardages were not published with that card.",
+      "defaultTeeReason": "White is 6,505 yards on the GolfPass card, in the mid-length window. Official club site lists the championship / Gold tees at 7,509 yards, which matches that card. An earlier White total of 6,590 had no per-hole yards and was replaced.",
       "photo": "img/courses/adare-manor.jpg",
       "photoCredit": {
-        "author": "David Dixon",
-        "license": "CC BY-SA 2.0",
-        "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
-        "title": "File:Adare Manor Golf Club - geograph.org.uk - 6297406.jpg",
-        "page": "https://commons.wikimedia.org/wiki/File%3AAdare_Manor_Golf_Club_-_geograph.org.uk_-_6297406.jpg",
-        "note": null
+        "author": "Adare Manor",
+        "license": "All rights reserved; used with credit for this private league",
+        "licenseUrl": null,
+        "title": "Aerial view of Adare Manor and the golf course",
+        "page": "https://www.adaremanor.com/golf/our-course/",
+        "source": "Adare Manor",
+        "note": "Official aerial of the manor house, the River Maigue, and the surrounding holes."
+      },
+      "verification": {
+        "par": true,
+        "si": false,
+        "tees": true
       }
     },
     {
@@ -1902,7 +2127,7 @@
         "si": true,
         "tees": true
       },
-      "verificationNote": "Official Royal Troon Old Course men's summer scorecard, revised March 2026. Back nine is par 35.",
+      "verificationNote": "Official Royal Troon Old Course men's summer scorecard, revised March 2026. Per-hole par, stroke index, White yardages (6,625), and ratings (White 73.4/140) were rechecked against that PDF. Back nine is par 35.",
       "sources": [
         {
           "label": "Official Old Course summer men's scorecard (March 2026 PDF)",
@@ -1936,7 +2161,9 @@
             242,
             464
           ],
-          "total": 7402
+          "total": 7402,
+          "rating": 76.9,
+          "slope": 147
         },
         {
           "name": "Blue",
@@ -1960,7 +2187,9 @@
             218,
             464
           ],
-          "total": 7247
+          "total": 7247,
+          "rating": 76.2,
+          "slope": 145
         },
         {
           "name": "White",
@@ -1984,7 +2213,9 @@
             210,
             374
           ],
-          "total": 6625
+          "total": 6625,
+          "rating": 73.4,
+          "slope": 140
         },
         {
           "name": "Yellow",
@@ -2008,7 +2239,9 @@
             167,
             344
           ],
-          "total": 6182
+          "total": 6182,
+          "rating": 71.5,
+          "slope": 136
         },
         {
           "name": "Green",
@@ -2032,19 +2265,27 @@
             166,
             331
           ],
-          "total": 5738
+          "total": 5738,
+          "rating": 69.3,
+          "slope": 132
         }
       ],
       "defaultTee": "White",
       "defaultTeeReason": "White is 6,625 yards (just over 6,600) and is the typical men's white tee on the official card. Yellow is 6,182.",
       "photo": "img/courses/royal-troon.jpg",
       "photoCredit": {
-        "author": "Billy McCrorie",
-        "license": "CC BY-SA 2.0",
-        "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
-        "title": "File:Royal Troon Golf Courses - geograph.org.uk - 3829859.jpg",
-        "page": "https://commons.wikimedia.org/wiki/File%3ARoyal_Troon_Golf_Courses_-_geograph.org.uk_-_3829859.jpg",
-        "note": null
+        "author": "Royal Troon Golf Club",
+        "license": "All rights reserved; used with credit for this private league",
+        "licenseUrl": null,
+        "title": "The Postage Stamp, hole 8",
+        "page": "https://www.royaltroon.co.uk/",
+        "source": "Royal Troon Golf Club",
+        "note": "Official photograph of the Postage Stamp, the signature par-3 eighth hole."
+      },
+      "verification": {
+        "par": true,
+        "si": true,
+        "tees": true
       }
     },
     {
@@ -2133,7 +2374,7 @@
         "si": true,
         "tees": true
       },
-      "verificationNote": "Official club site confirms par 72. Hole pars, SI, and tee yardages from GolfPass Fields Ranch East scorecard.",
+      "verificationNote": "Official club site confirms par 72. Hole pars, stroke index, and Tee III yardages (6,543) are from the GolfPass Fields Ranch East scorecard and were rechecked against that card. A second full hole-by-hole source was not published by the club. Confirm on Trackman if anything differs.",
       "sources": [
         {
           "label": "Fields Ranch golf",
@@ -2292,8 +2533,21 @@
       ],
       "defaultTee": "III",
       "defaultTeeReason": "Tee III is 6,543 yards, in the mid-length window.",
-      "photo": null,
-      "photoCredit": null
+      "photo": "img/courses/fields-ranch-east.jpg",
+      "photoCredit": {
+        "author": "PGA Frisco / Fields Ranch",
+        "license": "All rights reserved; used with credit for this private league",
+        "licenseUrl": null,
+        "title": "Fields Ranch East aerial",
+        "page": "https://www.pgafrisco.com/golf/courses-programs/fields-ranch-east-west/",
+        "source": "PGA Frisco",
+        "note": "Official sunset aerial of Fields Ranch East."
+      },
+      "verification": {
+        "par": true,
+        "si": true,
+        "tees": true
+      }
     },
     {
       "slug": "pinehurst-no-2",
@@ -2381,7 +2635,7 @@
         "si": true,
         "tees": true
       },
-      "verificationNote": "Official Pinehurst No. 2 scorecard (club site and 2026 yardage PDF). Regular tees are par 72 (holes 8 and 16 are par 5s). U.S. Open tees are par 70 and are not used for the league.",
+      "verificationNote": "Official Pinehurst No. 2 2026 scorecard PDF. Regular tees are par 72 (holes 8 and 16 are par 5s); U.S. Open tees are par 70 and are not used. White yardages (6,307), men's stroke index, and par were rechecked against that PDF.",
       "sources": [
         {
           "label": "Official Pinehurst No. 2 course page",
@@ -2502,12 +2756,18 @@
       "defaultTeeReason": "White is 6,307 yards on the official card, in the mid-length window.",
       "photo": "img/courses/pinehurst-no-2.jpg",
       "photoCredit": {
-        "author": "State Archives of North Carolina",
-        "license": "No restrictions",
+        "author": "Pinehurst Resort",
+        "license": "All rights reserved; used with credit for this private league",
         "licenseUrl": null,
-        "title": "File:4th, Pinehurst No 2 001 (22130096452).jpg",
-        "page": "https://commons.wikimedia.org/wiki/File%3A4th%2C_Pinehurst_No_2_001_%2822130096452%29.jpg",
-        "note": "Historic postcard of the 4th hole on Pinehurst No. 2, from the State Archives of North Carolina."
+        "title": "Pinehurst No. 2, hole 9",
+        "page": "https://www.pinehurst.com/golf/courses/no-2/",
+        "source": "Pinehurst Resort",
+        "note": "Official photograph of a No. 2 green and its waste-area surrounds."
+      },
+      "verification": {
+        "par": true,
+        "si": true,
+        "tees": true
       }
     },
     {
@@ -2596,7 +2856,7 @@
         "si": true,
         "tees": true
       },
-      "verificationNote": "Member/published resort card is par 71 (36\u201335). U.S. Open setups are often par 70. Pars and SI from GolfPass. The private club does not publish a public official PDF. Confirm on Trackman. Back nine is par 35.",
+      "verificationNote": "Member/published card is par 71 (36\u201335). U.S. Open setups are often par 70. Pars, SI, and White yardages (6,215) are from GolfPass. The private club does not publish a public official PDF. Confirm on Trackman.",
       "sources": [
         {
           "label": "GolfPass Oakmont scorecard",
@@ -2756,9 +3016,15 @@
         "author": "Designism",
         "license": "CC0",
         "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "title": "File:Oakmont, PA Aerial 20250420.jpg",
-        "page": "https://commons.wikimedia.org/wiki/File%3AOakmont%2C_PA_Aerial_20250420.jpg",
-        "note": "Aerial view of Oakmont Country Club and the surrounding town."
+        "title": "Oakmont, PA Aerial 20250420",
+        "page": "https://commons.wikimedia.org/wiki/File:Oakmont,_PA_Aerial_20250420.jpg",
+        "source": "Wikimedia Commons",
+        "note": "High aerial of Oakmont Country Club, the turnpike, and the river. A close-up of the Church Pews bunker was not found on a usable license."
+      },
+      "verification": {
+        "par": true,
+        "si": true,
+        "tees": true
       }
     },
     {
@@ -2847,7 +3113,7 @@
         "si": true,
         "tees": true
       },
-      "verificationNote": "Hole pars match the official Pebble Beach Resorts hole guide (guest/resort par 72; hole 2 is a par 5 for guest play). Mens SI and tee yardages from GolfPass and BlueGolf, which agree.",
+      "verificationNote": "Hole pars match the official Pebble Beach Resorts hole guide (guest/resort par 72; hole 2 is a par 5). Men's stroke index and Gold tee yardages (6,472, 73.4/137) agree on GolfPass and BlueGolf and were rechecked.",
       "sources": [
         {
           "label": "Official Pebble Beach Golf Links hole guide",
@@ -2994,12 +3260,18 @@
       "defaultTeeReason": "Gold is 6,472 yards, in the mid-length window. Blue is 6,802; White is 6,083.",
       "photo": "img/courses/pebble-beach.jpg",
       "photoCredit": {
-        "author": "Metallion",
-        "license": "CC BY-SA 3.0",
-        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
-        "title": "File:Pebble Beach Golf Links, hole 7.jpg",
-        "page": "https://commons.wikimedia.org/wiki/File%3APebble_Beach_Golf_Links%2C_hole_7.jpg",
-        "note": null
+        "author": "WilliamFMeyer",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "title": "Pebble Beach Golf Links, 18th green",
+        "page": "https://commons.wikimedia.org/wiki/File:Pebble_Beach_Golf_Links,_18th_green.jpg",
+        "source": "Wikimedia Commons",
+        "note": "The 18th hole and green at Pebble Beach, cropped to remove a lodge railing in the foreground."
+      },
+      "verification": {
+        "par": true,
+        "si": true,
+        "tees": true
       }
     }
   ],
@@ -3065,7 +3337,7 @@
       "side": "front",
       "label": "Week 7",
       "isMasters": false,
-      "teeName": "Composite (published)"
+      "teeName": "White"
     },
     {
       "week": 8,
