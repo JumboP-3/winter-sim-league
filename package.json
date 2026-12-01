@@ -6,7 +6,8 @@
   "description": "Winter simulator golf league: two-person best ball, handicaps, and standings.",
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "stamp": "node scripts/stamp-assets.mjs"
   },
   "engines": {
     "node": ">=22"

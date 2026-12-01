@@ -1,5 +1,5 @@
-import { createApi, isConfigured, usesSupabase } from "./api.js";
-import { formatToPar, formatWhen, formatPoints } from "./state.js";
+import { createApi, isConfigured, usesSupabase } from "./api.js?v=fb79770-20261201T155053Z";
+import { formatToPar, formatWhen, formatPoints } from "./state.js?v=fb79770-20261201T155053Z";
 
 const config = window.LEAGUE_CONFIG || {};
 const api = createApi(config);

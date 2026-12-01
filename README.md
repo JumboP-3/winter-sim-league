@@ -78,6 +78,8 @@ The site will be:
 
 `https://jumbop-3.github.io/winter-sim-league/`
 
+GitHub Pages can cache CSS and JS for several minutes. Before each push, run `npm run stamp` so `docs/index.html` and the ES module imports get a fresh `?v=` query string, and browsers load the new files instead of a cached copy.
+
 It will not store live league data until you connect Supabase (next section). There is no `.github/workflows` folder to push, so you do not need the `workflow` scope on `gh`.
 
 ### Custom domain later
