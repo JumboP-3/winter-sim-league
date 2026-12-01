@@ -1,5 +1,5 @@
 import { createApi, isConfigured, usesSupabase } from "./api.js";
-import { formatToPar, formatWhen } from "./state.js";
+import { formatToPar, formatWhen, formatPoints } from "./state.js";
 
 const config = window.LEAGUE_CONFIG || {};
 const api = createApi(config);
@@ -7,8 +7,12 @@ const api = createApi(config);
 const app = document.getElementById("app");
 const logo = document.getElementById("league-logo");
 if (logo) {
-  logo.addEventListener("load", () => logo.parentElement.classList.add("has-logo"));
+  const mark = () => {
+    if (logo.naturalWidth) logo.parentElement.classList.add("has-logo");
+  };
+  logo.addEventListener("load", mark);
   logo.addEventListener("error", () => logo.parentElement.classList.remove("has-logo"));
+  mark();
 }
 
 const state = {
@@ -89,12 +93,15 @@ function alerts() {
 }
 
 function applyLeagueName() {
-  const name = state.data?.leagueName || "Winter Sim League";
+  const name = state.data?.leagueName || "GBMO Winter Sim League";
   document.title = name;
-  const parts = name.split(/\s+/);
-  const last = parts.length > 1 ? parts.pop() : "League";
-  document.getElementById("league-script").textContent = parts.join(" ") || name;
-  document.getElementById("league-sub").textContent = last;
+  const script = document.getElementById("league-script");
+  if (script) script.textContent = name;
+  const sub = document.getElementById("league-sub");
+  if (sub) {
+    sub.textContent = "";
+    sub.hidden = true;
+  }
 }
 
 async function refresh() {
@@ -131,6 +138,15 @@ function statusPill(status) {
   return `<span class="pill locked">Scoring locked</span>`;
 }
 
+function dropBlurb(d, s) {
+  const start = s.dropStartWeek ?? 8;
+  const drops = s.drops ?? 3;
+  if (d.openedWeekCount < start) {
+    return `every week counts until week ${start}, then ${drops} lowest weeks drop`;
+  }
+  return `dropping each team’s ${drops} lowest weeks (started at week ${start})`;
+}
+
 function renderStandings() {
   const d = state.data;
   const s = d.settings;
@@ -139,10 +155,10 @@ function renderStandings() {
   app.innerHTML = `
     <p class="kicker">Season standings</p>
     <h1>${esc(d.leagueName)}</h1>
-    <p class="lede">Two-person net best ball. Each team’s <strong>three worst weeks are dropped</strong> (a missed week counts as a worst week). Rankings use net to par after those drops; gross is shown too.</p>
+    <p class="lede">Two-person net best ball, scored with <strong>FedEx Cup-style points</strong>. Every week pays the same table (500 for the win). The final week, <strong>The Masters</strong>, pays double. A missed week is worth 0. Drops start at week ${s.dropStartWeek ?? 8}: each team’s ${s.drops ?? 3} lowest weeks come off, including The Masters if that is one of them.</p>
     ${alerts()}
     <div class="panel">
-      <p class="muted" style="margin-top:0">${rows.length} teams · ${d.openedWeekCount} week${d.openedWeekCount === 1 ? "" : "s"} opened · dropping ${Math.min(s.drops, Math.max(0, d.openedWeekCount - s.minWeeksCounted))} so far (up to ${s.drops} once enough weeks have opened).</p>
+      <p class="muted" style="margin-top:0">${rows.length} teams · ${d.openedWeekCount} week${d.openedWeekCount === 1 ? "" : "s"} opened · ${dropBlurb(d, s)}</p>
       <div class="table-wrap">
         <table class="sheet">
           <thead>
@@ -150,6 +166,7 @@ function renderStandings() {
               <th>#</th>
               <th>Team</th>
               <th>Players</th>
+              <th class="num">Pts</th>
               <th class="num">Net</th>
               <th class="num">Gross</th>
               <th class="num">Weeks counted</th>
@@ -161,11 +178,12 @@ function renderStandings() {
                 <td class="rank">${t.rank}</td>
                 <td><strong>${esc(t.name)}</strong>${t.isExample ? ' <span class="pill">Example</span>' : ""}</td>
                 <td>${t.players.map((p) => `${esc(p.name)} <span class="muted">(${p.playing})</span>`).join("<br>")}</td>
+                <td class="num"><strong>${esc(formatPoints(t.points))}</strong></td>
                 <td class="num ${parClass(t.netToPar)}">${esc(formatToPar(t.netToPar))}</td>
                 <td class="num ${parClass(t.grossToPar)}">${esc(formatToPar(t.grossToPar))}</td>
                 <td class="num">${t.weeksCounted}</td>
               </tr>
-            `).join("") || `<tr><td colspan="6">No teams yet. Sign up to start one.</td></tr>`}
+            `).join("") || `<tr><td colspan="7">No teams yet. Sign up to start one.</td></tr>`}
           </tbody>
         </table>
       </div>
@@ -186,13 +204,13 @@ function weekBreakdown(rows, weeks) {
   return `
     <div class="panel">
       <h2>Week by week</h2>
-      <p class="muted">Struck-through results are dropped. A dash is a missed or incomplete week.</p>
+      <p class="muted">Numbers are FedEx-style points. Struck-through weeks are dropped. A dash is a missed or incomplete week (0 points).</p>
       <div class="table-wrap">
         <table class="sheet">
           <thead>
             <tr>
               <th>Team</th>
-              ${weeks.map((w) => `<th class="num">${esc(w.label)}</th>`).join("")}
+              ${weeks.map((w) => `<th class="num">${esc(w.label)}${w.isMasters ? "<br><span class=\"muted\">Masters</span>" : ""}</th>`).join("")}
             </tr>
           </thead>
           <tbody>
@@ -200,8 +218,8 @@ function weekBreakdown(rows, weeks) {
               <tr>
                 <td>${esc(t.name)}</td>
                 ${(t.weekly || []).map((w) => {
-                  const val = w.missed ? "—" : formatToPar(w.netToPar);
-                  return `<td class="num ${w.dropped ? "dropped" : parClass(w.netToPar)}">${esc(val)}</td>`;
+                  const val = w.missed ? "—" : formatPoints(w.points);
+                  return `<td class="num ${w.dropped ? "dropped" : ""}">${esc(val)}</td>`;
                 }).join("")}
               </tr>
             `).join("")}
@@ -223,7 +241,7 @@ function renderWeek() {
   app.innerHTML = `
     <p class="kicker">Weekly scorecards</p>
     <h1>${week ? esc(week.label) : "This week"}</h1>
-    <p class="lede">${week ? `${esc(week.courseName)} · ${sideLabel(week.side)} · Par ${week.par} · Enter scores within two weeks of the week opening.` : "The commissioner has not opened a week yet."}</p>
+    <p class="lede">${week ? `${esc(week.courseName)} · ${sideLabel(week.side)} · Par ${week.par}${week.isMasters ? " · <strong>The Masters — double points</strong>" : ""} · Enter scores within two weeks of the week opening.` : "The commissioner has not opened a week yet."}</p>
     ${alerts()}
     <div class="week-tabs">
       ${weeks.map((w) => `<button data-week="${w.id}" class="${w.id === week?.id ? "active" : ""}">${esc(w.label)}</button>`).join("") || `<span class="muted">No weeks yet.</span>`}
@@ -329,14 +347,16 @@ function renderField(week) {
       <h2>Field</h2>
       <div class="table-wrap">
         <table class="sheet">
-          <thead><tr><th>Team</th><th>Players</th><th class="num">Gross</th><th class="num">Net</th><th></th></tr></thead>
+          <thead><tr><th>#</th><th>Team</th><th>Players</th><th class="num">Gross</th><th class="num">Net</th><th class="num">Pts</th><th></th></tr></thead>
           <tbody>
-            ${cards.map((c) => `
+            ${[...cards].sort((a, b) => (a.place ?? 999) - (b.place ?? 999) || String(a.teamName||"").localeCompare(String(b.teamName||""))).map((c) => `
               <tr>
+                <td class="rank">${c.missed || c.place == null ? "—" : (c.tied ? `T${c.place}` : c.place)}</td>
                 <td>${esc(c.teamName)}</td>
                 <td>${c.players.map((p) => esc(p.name)).join(" / ") || "—"}</td>
                 <td class="num ${parClass(c.result?.grossToPar)}">${c.missed ? "—" : esc(formatToPar(c.result.grossToPar))}</td>
                 <td class="num ${parClass(c.result?.netToPar)}">${c.missed ? "—" : esc(formatToPar(c.result.netToPar))}</td>
+                <td class="num">${c.missed ? "—" : esc(formatPoints(c.points))}</td>
                 <td>${c.missed ? `<span class="pill">No card</span>` : `<span class="pill">Posted</span>`}</td>
               </tr>
             `).join("")}
@@ -349,34 +369,46 @@ function renderField(week) {
 
 function renderHow() {
   const s = state.data?.settings || {};
+  const pct = s.allowancePercent ?? 80;
+  const minRounds = s.minLeagueRounds ?? 5;
+  const best = s.bestCount ?? 3;
+  const recent = s.recentRounds ?? 5;
+  const drops = s.drops ?? 3;
+  const dropStart = s.dropStartWeek ?? 8;
+  const entry = s.entryDays ?? 14;
   app.innerHTML = `
     <p class="kicker">Format</p>
     <h1>How the league works</h1>
-    <p class="lede">A two-person best-ball simulator league, 9 holes each week, with a simple handicap and a season that lets you miss a few nights.</p>
+    <p class="lede">A two-person best-ball simulator league, 9 holes each week, with 9-hole handicaps and a FedEx Cup-style points season that lets you miss a few nights.</p>
     ${alerts()}
     <div class="panel how-block">
       <h2>Best ball</h2>
-      <p>Each partner plays their own ball. The team score on a hole is the <strong>lower of the two scores</strong>. We post both <strong>gross</strong> (as played) and <strong>net</strong> (after handicap strokes). Net is used for official standings.</p>
+      <p>Each partner plays their own ball over <strong>9 holes</strong>. The team score on a hole is the <strong>lower of the two scores</strong>. We post both <strong>gross</strong> (as played) and <strong>net</strong> (after handicap strokes). Weekly finishes, and the points that go with them, are based on net score.</p>
     </div>
     <div class="panel how-block">
       <h2>Handicaps</h2>
-      <p>A player’s league handicap is the average of their <strong>best ${s.bestCount} differentials</strong> from their <strong>most recent ${s.recentRounds} 9-hole rounds</strong>, times ${s.allowancePercent}%. A differential is strokes minus par for that nine.</p>
-      <p>New players can enter a starting 9-hole handicap and/or recent scores at sign-up. Those seed the calculation until league rounds replace them. The commissioner can override any handicap or change these settings.</p>
-      <p>Playing handicap is that number rounded to the nearest stroke. Strokes fall on the hardest holes of the nine being played (stroke index). If the handicap is more than 9, the hardest holes get a second stroke.</p>
+      <p>All handicaps in this league are <strong>9-hole handicaps</strong>. If you keep an 18-hole handicap, enter half of that number. Only provide a handicap if you keep it regularly through a league, GHIN, 18Birdies, or a similar app.</p>
+      <p>Everyone plays off <strong>${pct}%</strong> of their 9-hole handicap, whether that number came from sign-up or was calculated later. Playing handicap is that result rounded to the nearest stroke. Strokes fall on the hardest holes of the nine being played (stroke index). If the handicap is more than 9, the hardest holes get a second stroke.</p>
+      <p>The handicap you enter at sign-up (or the one built from your recent 9-hole scores) stays in place until you have posted at least <strong>${minRounds} nine-hole league rounds</strong>. After that it switches to the average of your <strong>best ${best} differentials</strong> from your most recent <strong>${recent}</strong> league nines, still at ${pct}%. A differential is strokes minus par for that nine. When you enter recent scores at sign-up, each score is assumed to be a <strong>par 36 nine</strong>.</p>
+      <p>The commissioner can override any player’s 9-hole handicap. The ${pct}% allowance still applies to an override.</p>
     </div>
     <div class="panel how-block">
       <h2>Score entry window</h2>
-      <p>When the commissioner opens a week, teams have <strong>${s.entryDays} days</strong> (two weeks, by default) to post that week’s scorecard. After that the week is locked. The commissioner can still edit, unlock, or lock a week.</p>
+      <p>When the commissioner opens a week, teams have <strong>${entry} days</strong> (two weeks, by default) to post that week’s scorecard. After that the week is locked. The commissioner can still edit, unlock, or lock a week.</p>
     </div>
     <div class="panel how-block">
-      <h2>Season standings and dropped weeks</h2>
-      <p>Teams are ranked by <strong>season net to par</strong> after dropping each team’s <strong>three worst weekly results</strong>. Gross is shown as a companion leaderboard column and a tie-break.</p>
-      <p>A missed or incomplete week counts as a worst result, so it is dropped first. That is how the league lets people miss a week here and there. If a team misses more than three opened weeks, the extra misses stay in the total as a +99 and will sink the ranking.</p>
-      <p>Early in the season the app only drops enough weeks to leave at least one week counting, so the board is not empty after week one. Once four or more weeks have opened, the full three drops apply.</p>
+      <h2>Season points</h2>
+      <p>Standings follow a <strong>FedEx Cup-style</strong> points table. Every week uses the same official PGA Tour regular-event distribution: <strong>500 points for first</strong>, 300 for second, 190 for third, and so on down the field. Teams that tie a finish <strong>split the points</strong> for the tied places (for example, a two-way tie for first shares 500 and 300, so each team gets 400). A missed or incomplete week is worth <strong>0 points</strong>.</p>
+      <p>The final week is <strong>The Masters</strong> and pays <strong>double</strong> (1,000 for the win). The commissioner marks that week on the schedule.</p>
+    </div>
+    <div class="panel how-block">
+      <h2>Dropped weeks</h2>
+      <p>Every week counts until week <strong>${dropStart}</strong>. From week ${dropStart} onward, each team’s <strong>${drops} lowest-point weeks are dropped</strong>, including The Masters if that is one of them. A missed week (0 points) is usually dropped first. If a team misses more weeks than they can drop, the leftover misses stay in the total as 0 points.</p>
     </div>
     <div class="panel how-block">
       <h2>Sign-in</h2>
-      <p>Anyone can view standings with the link. To enter or edit your team’s scores, sign in with a username and password. Each player belongs to a two-person team — create a team and share the join code with your partner, or enter their code when you sign up. If you forget your password, the commissioner can flag your account so the next sign-in lets you choose a new one.</p>
+      <p>Anyone can view standings with the link. To enter or edit your team’s scores, sign in with a <strong>username and password</strong> — you do not need to give an email address. Each player belongs to a two-person team: create a team and share the join code with your partner, or enter their code when you sign up.</p>
+      <p>If you forget your password, the commissioner can press <strong>Reset password</strong> next to your name. The next time you sign in with that username, you will be asked to choose a new password before you can go further. While a reset is pending, anyone who knows the username can set the new password, so sign in soon after it is flagged.</p>
     </div>
   `;
 }
@@ -398,12 +430,27 @@ function renderAuth(mode) {
         <div class="grid-2" style="margin-top:16px">
           <div class="field"><label>Create a team name (or leave blank if joining)</label><input id="f-team" placeholder="Team name" /></div>
           <div class="field"><label>Or join with a team code</label><input id="f-code" placeholder="ABC123" /></div>
-          <div class="field"><label>Starting 9-hole handicap (optional)</label><input id="f-hcp" inputmode="decimal" placeholder="e.g. 8" /></div>
         </div>
-        <p class="muted">Optional: add recent 9-hole scores to seed your handicap.</p>
-        <div class="row" id="recent-scores">
-          ${[1,2,3].map((i) => `<div class="field"><label>Score ${i}</label><input data-score="${i}" inputmode="numeric" placeholder="40" /></div>
-            <div class="field"><label>Par ${i}</label><input data-par="${i}" inputmode="numeric" placeholder="36" /></div>`).join("")}
+        <div class="field" style="margin-top:16px">
+          <label>Do you keep a handicap?</label>
+          <select id="f-keep-hcp">
+            <option value="">Select one</option>
+            <option value="yes">Yes</option>
+            <option value="no">No</option>
+          </select>
+        </div>
+        <div id="hcp-yes" class="hidden" style="margin-top:12px">
+          <div class="field">
+            <label>9-hole handicap</label>
+            <input id="f-hcp" inputmode="decimal" placeholder="e.g. 8" />
+            <p class="muted">Enter your 9-hole handicap, which is half of your usual 18-hole handicap. Only enter one if you keep it regularly through a league, GHIN, 18Birdies, or a similar app.</p>
+          </div>
+        </div>
+        <div id="hcp-no" class="hidden" style="margin-top:12px">
+          <p class="muted" style="margin-top:0">Enter recent 9-hole scores. Each score is assumed to be a par 36 nine.</p>
+          <div class="row" id="recent-scores">
+            ${[1,2,3,4,5].map((i) => `<div class="field"><label>Score ${i}</label><input data-score="${i}" inputmode="numeric" placeholder="40" /></div>`).join("")}
+          </div>
         </div>
       ` : ""}
       <div class="actions">
@@ -414,7 +461,16 @@ function renderAuth(mode) {
   `;
   document.getElementById("auth-toggle").onclick = () => go(signup ? "signin" : "signup");
   document.getElementById("auth-go").onclick = () => submitAuth(signup);
-  app.querySelectorAll("input").forEach((inp) => {
+  const keep = document.getElementById("f-keep-hcp");
+  if (keep) {
+    const toggle = () => {
+      document.getElementById("hcp-yes").classList.toggle("hidden", keep.value !== "yes");
+      document.getElementById("hcp-no").classList.toggle("hidden", keep.value !== "no");
+    };
+    keep.onchange = toggle;
+    toggle();
+  }
+  app.querySelectorAll("input, select").forEach((inp) => {
     inp.addEventListener("keydown", (e) => { if (e.key === "Enter") submitAuth(signup); });
   });
 }
@@ -424,21 +480,29 @@ async function submitAuth(signup) {
     const username = document.getElementById("f-username").value.trim();
     const password = document.getElementById("f-password")?.value || "";
     if (signup) {
+      const keep = document.getElementById("f-keep-hcp")?.value;
+      if (keep !== "yes" && keep !== "no") throw new Error("Please say whether you keep a handicap.");
+      let startingHandicap = null;
       const startingScores = [];
-      document.querySelectorAll("[data-score]").forEach((inp) => {
-        const i = inp.dataset.score;
-        const score = inp.value.trim();
-        const par = document.querySelector(`[data-par="${i}"]`)?.value.trim();
-        if (score) startingScores.push({ score: Number(score), par: Number(par || 36) });
-      });
-      const hcp = document.getElementById("f-hcp").value.trim();
+      if (keep === "yes") {
+        const hcp = document.getElementById("f-hcp").value.trim();
+        if (hcp === "" || !Number.isFinite(Number(hcp))) throw new Error("Enter your 9-hole handicap.");
+        startingHandicap = Number(hcp);
+      } else {
+        document.querySelectorAll("[data-score]").forEach((inp) => {
+          const score = inp.value.trim();
+          if (score) startingScores.push({ score: Number(score), par: 36 });
+        });
+        if (!startingScores.length) throw new Error("Enter at least one recent 9-hole score. Each score is assumed to be a par 36 nine.");
+        if (startingScores.some((r) => !Number.isFinite(r.score))) throw new Error("Recent scores must be numbers.");
+      }
       await api.signup({
         name: document.getElementById("f-name").value.trim(),
         username,
         password,
         teamName: document.getElementById("f-team").value.trim(),
         joinCode: document.getElementById("f-code").value.trim(),
-        startingHandicap: hcp === "" ? null : Number(hcp),
+        startingHandicap,
         startingScores,
       });
       flash("ok", "Welcome to the league.");
@@ -599,7 +663,9 @@ function adminBody(tab, a) {
           <div class="field"><label>Recent rounds used</label><input id="s-recent" value="${esc(s.recentRounds)}" /></div>
           <div class="field"><label>Best rounds kept</label><input id="s-best" value="${esc(s.bestCount)}" /></div>
           <div class="field"><label>Allowance percent</label><input id="s-pct" value="${esc(s.allowancePercent)}" /></div>
+          <div class="field"><label>League rounds before calculated handicap</label><input id="s-min-rounds" value="${esc(s.minLeagueRounds ?? 5)}" /></div>
           <div class="field"><label>Worst weeks dropped</label><input id="s-drops" value="${esc(s.drops)}" /></div>
+          <div class="field"><label>Drops start at week</label><input id="s-drop-start" value="${esc(s.dropStartWeek ?? 8)}" /></div>
           <div class="field"><label>Score entry days after open</label><input id="s-entry" value="${esc(s.entryDays)}" /></div>
         </div>
         <div class="actions"><button class="btn" id="save-settings">Save settings</button></div>
@@ -650,17 +716,25 @@ function adminBody(tab, a) {
               <option value="back">Back 9</option>
             </select>
           </div>
+          <div class="field">
+            <label>The Masters (double points)</label>
+            <select id="w-masters">
+              <option value="no">No — regular week (500 for the win)</option>
+              <option value="yes">Yes — double points (1,000 for the win)</option>
+            </select>
+          </div>
         </div>
         <div class="actions"><button class="btn" id="add-week">Create week</button></div>
       </div>
       ${(a.weeks || state.data.weeks || []).map((w) => `
         <div class="panel">
-          <h3>${esc(w.label)} · ${esc(w.courseName || w.course_name || "")} · ${sideLabel(w.side)}</h3>
+          <h3>${esc(w.label)} · ${esc(w.courseName || w.course_name || "")} · ${sideLabel(w.side)} ${w.isMasters || w.is_masters ? `<span class="pill">Masters</span>` : ""}</h3>
           <p>Opens ${esc(formatWhen(w.opensAt || w.opens_at))} ${statusPill(w.status)} ${w.isExample || w.is_example ? `<span class="pill">Example</span>` : ""}</p>
           <div class="actions">
             <button class="btn secondary" data-lock="${w.id}" data-mode="locked">Lock now</button>
             <button class="btn secondary" data-lock="${w.id}" data-mode="open">Keep open</button>
             <button class="btn secondary" data-lock="${w.id}" data-mode="">Follow window</button>
+            <button class="btn secondary" data-masters="${w.id}" data-on="${w.isMasters || w.is_masters ? "0" : "1"}">${w.isMasters || w.is_masters ? "Make regular week" : "Mark as The Masters"}</button>
           </div>
         </div>
       `).join("")}
@@ -709,7 +783,7 @@ function adminBody(tab, a) {
                 </select>
               </td>
               <td>${p.handicap?.playing ?? p.handicap?.value ?? "—"}</td>
-              <td><input style="width:64px" data-override="${p.id}" value="${p.handicapOverride ?? ""}" placeholder="auto" /></td>
+              <td><input style="width:64px" data-override="${p.id}" value="${p.handicapOverride ?? ""}" placeholder="auto" title="9-hole handicap; the 80% allowance still applies" /></td>
               <td>
                 <button class="btn secondary" data-save-player="${p.id}">Save</button>
                 <button class="btn secondary" data-reset-pw="${p.id}">Reset password</button>
@@ -760,7 +834,9 @@ function bindAdmin(tab, a) {
     recentRounds: Number(document.getElementById("s-recent").value),
     bestCount: Number(document.getElementById("s-best").value),
     allowancePercent: Number(document.getElementById("s-pct").value),
+    minLeagueRounds: Number(document.getElementById("s-min-rounds").value),
     drops: Number(document.getElementById("s-drops").value),
+    dropStartWeek: Number(document.getElementById("s-drop-start").value),
     entryDays: Number(document.getElementById("s-entry").value),
   }));
   bind("wipe-example", async () => {
@@ -782,8 +858,18 @@ function bindAdmin(tab, a) {
     opensAt: document.getElementById("w-open").value.trim(),
     courseId: document.getElementById("w-course").value,
     side: document.getElementById("w-side").value,
+    isMasters: document.getElementById("w-masters").value === "yes",
   }));
   bind("add-team", () => api.createTeamAdmin(document.getElementById("t-name").value.trim()));
+  app.querySelectorAll("[data-masters]").forEach((b) => {
+    b.onclick = async () => {
+      try {
+        const on = b.dataset.on === "1";
+        await api.updateWeek(b.dataset.masters, { isMasters: on });
+        await refresh(); flash("ok", on ? "Marked as The Masters (double points)." : "Set back to a regular week."); render();
+      } catch (e) { flash("error", e.message); render(); }
+    };
+  });
   app.querySelectorAll("[data-lock]").forEach((b) => {
     b.onclick = async () => {
       try {

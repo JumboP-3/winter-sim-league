@@ -1,6 +1,6 @@
-# Winter Sim League
+# GBMO Winter Sim League
 
-A shareable web app for a winter simulator golf league: two-person teams, 9-hole net best ball, handicaps, weekly score entry, and season standings.
+A shareable web app for GBMO Winter Sim League: two-person teams, 9-hole net best ball, 80% handicaps, weekly score entry, and FedEx Cup-style season points.
 
 Standings are public from the link. Players sign in with a username and password to post or edit their team’s scores. The commissioner can manage courses, weeks, teams, handicaps, and locked scorecards.
 
@@ -11,13 +11,13 @@ Suggested GitHub repo: **`JumboP-3/winter-sim-league`**.
 ## What the app does
 
 - No cap on teams. Each team has two players. Create a team and share a join code, or join with a code at sign-up.
-- Sign-up: name, username, password, team create/join, optional starting 9-hole handicap and recent scores.
+- Sign-up: name, username, password, team create/join. Players who keep a handicap enter a 9-hole number; others enter recent 9-hole scores assumed at par 36.
 - Commissioner sets each week’s course (name, par and stroke index per hole, front or back 9).
 - Format: two-person best ball, 9 holes. Team score on a hole is the lower of the two partners. Gross and net are both shown; net is official.
 - Scorecards can be entered for 14 days after a week opens, then they lock. The commissioner can override.
-- Season standings drop each team’s **three worst weeks**. A missed week counts as a worst week and is dropped first, so people can miss a night here and there. If a team misses more than three opened weeks, extra misses stay in the total as +99. Early in the season the app only drops enough weeks to leave at least one week counting.
-- Handicap: average of the best 3 differentials from the last 5 nine-hole rounds, times an allowance (default 100%). A differential is score minus par. Playing handicap is that number rounded to a stroke, allocated on stroke index. The commissioner can change the formula or override a player.
-- Branding is a black / white / red, script-heading look. There is a logo slot in the header: drop a file at `docs/logo.png`. Do not use a Titleist logo or wordmark unless you have the right to.
+- Season standings use the official **PGA Tour regular-event FedEx Cup** points table (500 for a win). Ties split the points for the tied places. Every week uses the same table; the commissioner can mark the final week as **The Masters**, which pays double. A missed week is worth 0 points. Every week counts until week 8; from then on each team’s three lowest weeks drop, including The Masters if that is one of them.
+- Handicap: everyone plays off **80%** of a 9-hole handicap. The number provided at sign-up (or derived from recent scores) is used until the player has posted 5 league nines, then it switches to the average of the best 3 differentials from the last 5 league nines, still at 80%. Playing handicap is that number rounded to a stroke, allocated on stroke index. The commissioner can change the formula or override a player (80% still applies).
+- Branding uses the Yellowtail script (Apache 2.0, license in `docs/fonts/`) and the winter golf-ball mascot in the header logo box. The font and logo ship with the site.
 
 ## Run it locally (no Supabase needed)
 
@@ -113,8 +113,8 @@ To reset a player’s password, the commissioner clicks **Reset password** on th
 - Season start date and how many weeks
 - Course rotation (and whether each week is the front or back nine)
 - Official league name (change it in Admin → Settings)
-- Whether to keep the default handicap formula (best 3 of last 5 rounds at 100%) or tighten it
-- A logo file to drop in as `docs/logo.png`
+- Season start date, week count, and courses
+- Which week is The Masters (double points)
 - A custom domain, when you want one
 
 ## Project layout

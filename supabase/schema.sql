@@ -49,6 +49,7 @@ create table if not exists public.weeks (
   course_id uuid not null references public.courses(id),
   side text not null default 'nine' check (side in ('nine', 'front', 'back')),
   lock_override text check (lock_override in ('locked', 'open')),
+  is_masters boolean not null default false,
   is_example boolean not null default false,
   created_at timestamptz not null default now()
 );
@@ -64,11 +65,13 @@ create table if not exists public.scores (
 );
 
 insert into public.settings(key, value) values
-  ('leagueName', '"Winter Sim League"'),
+  ('leagueName', '"GBMO Winter Sim League"'),
   ('recentRounds', '5'),
   ('bestCount', '3'),
-  ('allowancePercent', '100'),
+  ('allowancePercent', '80'),
+  ('minLeagueRounds', '5'),
   ('drops', '3'),
+  ('dropStartWeek', '8'),
   ('minWeeksCounted', '1'),
   ('entryDays', '14'),
   ('timezone', '"America/New_York"')
@@ -344,8 +347,15 @@ begin
     opens := coalesce((week->>'opensAt')::timestamptz, now());
   end if;
   if week_id is null then
-    insert into public.weeks(label, opens_at, course_id, side, lock_override)
-    values (week->>'label', opens, (week->>'courseId')::uuid, coalesce(week->>'side', 'nine'), week->>'lockOverride')
+    insert into public.weeks(label, opens_at, course_id, side, lock_override, is_masters)
+    values (
+      week->>'label',
+      opens,
+      (week->>'courseId')::uuid,
+      coalesce(week->>'side', 'nine'),
+      week->>'lockOverride',
+      coalesce((week->>'isMasters')::boolean, false)
+    )
     returning * into rec;
   else
     update public.weeks
@@ -356,6 +366,10 @@ begin
           lock_override = case
             when week ? 'lockOverride' then nullif(week->>'lockOverride', '')
             else lock_override
+          end,
+          is_masters = case
+            when week ? 'isMasters' then coalesce((week->>'isMasters')::boolean, false)
+            else is_masters
           end
       where id = week_id
       returning * into rec;

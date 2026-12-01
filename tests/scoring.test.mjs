@@ -4,6 +4,7 @@ import {
   strokesOnHole,
   playingHandicap,
   computeLeagueHandicap,
+  applyAllowance,
   effectiveHandicap,
   scoreBestBall,
   weekEntryStatus,
@@ -12,7 +13,8 @@ import {
   rankTeams,
   formatToPar,
   nineFromCourse,
-  MISS_TO_PAR,
+  pointsForPlace,
+  awardWeekPoints,
 } from "../src/scoring.mjs";
 
 const SI9 = [1, 3, 5, 7, 9, 2, 4, 6, 8];
@@ -53,29 +55,31 @@ describe("strokesOnHole", () => {
 });
 
 describe("handicaps", () => {
-  it("averages the best of recent differentials", () => {
+  it("averages the best of recent differentials without applying allowance", () => {
     // last 5: 8, 4, 6, 10, 5 — best 3: 4,5,6 avg 5
     const h = computeLeagueHandicap([12, 8, 4, 6, 10, 5], {
       recentRounds: 5,
       bestCount: 3,
-      allowancePercent: 100,
     });
     assert.equal(h, 5);
   });
 
-  it("applies allowance percent", () => {
-    const h = computeLeagueHandicap([10, 10, 10], {
-      recentRounds: 5,
-      bestCount: 3,
-      allowancePercent: 90,
-    });
-    assert.equal(h, 9);
+  it("applies allowance to starting and computed handicaps", () => {
+    assert.equal(applyAllowance(10, 80), 8);
+    assert.equal(effectiveHandicap({ starting: 10, leagueRounds: 0 }, { allowancePercent: 80, minLeagueRounds: 5 }), 8);
+    assert.equal(effectiveHandicap({ computed: 10, starting: 6, leagueRounds: 5 }, { allowancePercent: 80, minLeagueRounds: 5 }), 8);
   });
 
-  it("prefers override, then computed, then starting", () => {
-    assert.equal(effectiveHandicap({ override: 7, computed: 5, starting: 12 }), 7);
-    assert.equal(effectiveHandicap({ override: null, computed: 5, starting: 12 }), 5);
-    assert.equal(effectiveHandicap({ override: null, computed: null, starting: 12 }), 12);
+  it("keeps the starting handicap until five league rounds are posted", () => {
+    const settings = { allowancePercent: 80, minLeagueRounds: 5 };
+    assert.equal(effectiveHandicap({ starting: 10, computed: 4, leagueRounds: 4 }, settings), 8);
+    assert.equal(effectiveHandicap({ starting: 10, computed: 4, leagueRounds: 5 }, settings), 3.2);
+  });
+
+  it("prefers a commissioner override, still at 80%", () => {
+    const settings = { allowancePercent: 80, minLeagueRounds: 5 };
+    assert.equal(effectiveHandicap({ override: 7, computed: 5, starting: 12, leagueRounds: 5 }, settings), 5.6);
+    assert.equal(effectiveHandicap({ override: null, computed: null, starting: 12, leagueRounds: 0 }, { allowancePercent: 100, minLeagueRounds: 5 }), 12);
     assert.equal(effectiveHandicap({}), 0);
   });
 
@@ -146,50 +150,92 @@ describe("entry window", () => {
 });
 
 describe("standings drops", () => {
-  it("ramps drops so at least one week counts", () => {
-    assert.equal(effectiveDrops(1, 3, 1), 0);
-    assert.equal(effectiveDrops(2, 3, 1), 1);
-    assert.equal(effectiveDrops(3, 3, 1), 2);
-    assert.equal(effectiveDrops(4, 3, 1), 3);
-    assert.equal(effectiveDrops(12, 3, 1), 3);
+  const dropSettings = { drops: 3, dropStartWeek: 8 };
+
+  it("does not drop any weeks until the drop-start week", () => {
+    assert.equal(effectiveDrops(1, dropSettings), 0);
+    assert.equal(effectiveDrops(7, dropSettings), 0);
+    assert.equal(effectiveDrops(8, dropSettings), 3);
+    assert.equal(effectiveDrops(12, dropSettings), 3);
   });
 
-  it("drops the three worst, treating misses as worst", () => {
+  it("drops the three lowest-point weeks, including a miss and The Masters", () => {
     const results = [
-      { weekId: "1", netToPar: 2, grossToPar: 4 },
-      { weekId: "2", netToPar: -3, grossToPar: 0 },
-      { weekId: "3", missed: true },
-      { weekId: "4", netToPar: 8, grossToPar: 10 },
-      { weekId: "5", netToPar: 1, grossToPar: 3 },
+      { weekId: "1", points: 300, netToPar: -3 },
+      { weekId: "2", points: 75, netToPar: 2 },
+      { weekId: "3", missed: true, points: 0 },
+      { weekId: "4", points: 45, netToPar: 4 },
+      { weekId: "5", points: 190, netToPar: -1 },
+      { weekId: "6", points: 110, netToPar: 0 },
+      { weekId: "7", points: 80, netToPar: 1 },
+      { weekId: "8", points: 200, netToPar: -2 }, // Masters, still droppable
     ];
-    const t = seasonTotal(results, 5, { drops: 3, minWeeksCounted: 1 });
+    const t = seasonTotal(results, 8, dropSettings);
     assert.equal(t.drops, 3);
-    // dropped: miss, +8, +2  → counted: -3 and +1 = -2
-    assert.deepEqual(new Set(t.droppedWeekIds), new Set(["1", "3", "4"]));
-    assert.equal(t.netToPar, -2);
-    assert.equal(t.grossToPar, 3);
+    // dropped: miss (0), 45, 75 → counted: 300+190+110+80+200 = 880
+    assert.deepEqual(new Set(t.droppedWeekIds), new Set(["2", "3", "4"]));
+    assert.equal(t.points, 880);
+    assert.equal(t.weeksCounted, 5);
   });
 
-  it("keeps a leftover miss in the total if drops are used up", () => {
+  it("counts every week, including misses as 0, before week 8", () => {
     const results = [
-      { weekId: "1", missed: true },
-      { weekId: "2", missed: true },
-      { weekId: "3", missed: true },
-      { weekId: "4", missed: true },
+      { weekId: "1", points: 300, netToPar: -3 },
+      { weekId: "2", missed: true, points: 0 },
+      { weekId: "3", points: 45, netToPar: 4 },
     ];
-    const t = seasonTotal(results, 4, { drops: 3, minWeeksCounted: 1 });
+    const t = seasonTotal(results, 3, dropSettings);
+    assert.equal(t.drops, 0);
+    assert.equal(t.points, 345);
     assert.equal(t.missesCounted, 1);
-    assert.equal(t.netToPar, MISS_TO_PAR);
   });
 
-  it("ranks lower net first, then gross, then name", () => {
+  it("ranks higher points first, then better net, then name", () => {
     const ranked = rankTeams([
-      { name: "B", netToPar: -2, grossToPar: 4 },
-      { name: "A", netToPar: -2, grossToPar: 3 },
-      { name: "C", netToPar: 0, grossToPar: 1 },
+      { name: "B", points: 500, netToPar: -2, grossToPar: 4 },
+      { name: "A", points: 500, netToPar: -2, grossToPar: 3 },
+      { name: "C", points: 300, netToPar: 0, grossToPar: 1 },
     ]);
     assert.deepEqual(ranked.map((t) => t.name), ["A", "B", "C"]);
     assert.equal(ranked[0].rank, 1);
+  });
+});
+
+describe("FedEx points", () => {
+  it("pays 500 for a regular-week win and 1000 at The Masters", () => {
+    assert.equal(pointsForPlace(1), 500);
+    assert.equal(pointsForPlace(2), 300);
+    assert.equal(pointsForPlace(5), 110);
+    assert.equal(pointsForPlace(1, { double: true }), 1000);
+    assert.equal(pointsForPlace(2, { double: true }), 600);
+  });
+
+  it("splits tied places by averaging their points", () => {
+    const awarded = awardWeekPoints([
+      { teamId: "a", name: "A", netToPar: -4, grossToPar: -1 },
+      { teamId: "b", name: "B", netToPar: -4, grossToPar: -1 },
+      { teamId: "c", name: "C", netToPar: 0, grossToPar: 2 },
+      { teamId: "d", name: "D", missed: true },
+    ]);
+    const byId = Object.fromEntries(awarded.map((r) => [r.teamId, r]));
+    assert.equal(byId.a.points, 400); // (500+300)/2
+    assert.equal(byId.b.points, 400);
+    assert.equal(byId.a.place, 1);
+    assert.equal(byId.a.tied, true);
+    assert.equal(byId.c.points, 190);
+    assert.equal(byId.c.place, 3);
+    assert.equal(byId.d.points, 0);
+    assert.equal(byId.d.place, null);
+  });
+
+  it("doubles the whole table for a Masters week", () => {
+    const awarded = awardWeekPoints([
+      { teamId: "a", netToPar: -3, grossToPar: 0 },
+      { teamId: "b", netToPar: 1, grossToPar: 3 },
+    ], { double: true });
+    const byId = Object.fromEntries(awarded.map((r) => [r.teamId, r]));
+    assert.equal(byId.a.points, 1000);
+    assert.equal(byId.b.points, 600);
   });
 });
 

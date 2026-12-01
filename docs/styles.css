@@ -1,3 +1,12 @@
+@font-face {
+  font-family: "Yellowtail";
+  src: url("fonts/Yellowtail-Regular.woff") format("woff"),
+       url("fonts/Yellowtail-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --ink: #111111;
   --ink-soft: #3a3a3a;
@@ -12,7 +21,7 @@
   --ok: #1f6b3a;
   --shadow: 0 1px 0 rgba(0, 0, 0, 0.04);
   --serif: "Cormorant Garamond", "Times New Roman", serif;
-  --script: "Great Vibes", "Snell Roundhand", cursive;
+  --script: "Yellowtail", "Segoe Script", cursive;
   --sans: "Source Sans 3", "Segoe UI", sans-serif;
 }
 
@@ -71,6 +80,11 @@ button { cursor: pointer; }
   text-transform: uppercase;
   color: rgba(255,255,255,0.45);
 }
+.logo-slot.has-logo {
+  border-color: rgba(255,255,255,0.18);
+  background: #0a0a0a;
+  overflow: hidden;
+}
 .logo-slot.has-logo::after { display: none; }
 .logo-slot img {
   display: none;
@@ -83,12 +97,14 @@ button { cursor: pointer; }
 .logo-slot.has-logo img { display: block; }
 .script {
   font-family: var(--script);
-  font-size: 34px;
-  line-height: 1;
+  font-size: clamp(22px, 3.6vw, 36px);
+  line-height: 1.05;
   color: var(--white);
   font-weight: 400;
+  max-width: 14em;
 }
 .wordmark-sub {
+  display: none;
   font-family: var(--sans);
   font-size: 10px;
   letter-spacing: 0.28em;

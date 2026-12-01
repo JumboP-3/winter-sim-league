@@ -5,10 +5,12 @@ import {
   DEFAULT_SETTINGS,
   computeLeagueHandicap,
   effectiveHandicap,
+  handicapSource,
   scoreBestBall,
   weekEntryStatus,
   seasonTotal,
   rankTeams,
+  awardWeekPoints,
   nineFromCourse,
   holeParTotal,
 } from "./scoring.mjs";
@@ -87,11 +89,13 @@ function migrate(db) {
       WHERE (username IS NULL OR username = '') AND email IS NOT NULL AND instr(email, '@') > 1;
     CREATE UNIQUE INDEX IF NOT EXISTS users_username_uq ON users(username);
   `);
+  const weekCols = db.prepare("PRAGMA table_info(weeks)").all().map((c) => c.name);
+  if (!weekCols.includes("is_masters")) db.exec("ALTER TABLE weeks ADD COLUMN is_masters INTEGER NOT NULL DEFAULT 0;");
 }
 
 export function getSettings(db) {
   const rows = db.prepare("SELECT key, value FROM settings").all();
-  const s = { ...DEFAULT_SETTINGS, leagueName: "Winter Sim League" };
+  const s = { ...DEFAULT_SETTINGS, leagueName: DEFAULT_SETTINGS.leagueName || "GBMO Winter Sim League" };
   for (const r of rows) {
     try {
       s[r.key] = JSON.parse(r.value);
@@ -304,6 +308,7 @@ function parseWeek(w) {
     courseName: w.course_name,
     side: w.side,
     lockOverride: w.lock_override,
+    isMasters: Boolean(w.is_masters),
     isExample: Boolean(w.is_example),
     createdAt: w.created_at,
     nine,
@@ -311,7 +316,7 @@ function parseWeek(w) {
   };
 }
 
-export function createWeek(db, { label, opensAt, courseId, side, isExample = false }) {
+export function createWeek(db, { label, opensAt, courseId, side, isMasters = false, isExample = false }) {
   const course = db.prepare("SELECT * FROM courses WHERE id = ?").get(courseId);
   if (!course) throw bad("Pick a course.");
   const holes = JSON.parse(course.holes);
@@ -326,11 +331,12 @@ export function createWeek(db, { label, opensAt, courseId, side, isExample = fal
     course_id: courseId,
     side: s,
     lock_override: null,
+    is_masters: isMasters ? 1 : 0,
     is_example: isExample ? 1 : 0,
     created_at: nowIso(),
   };
-  db.prepare(`INSERT INTO weeks(id, label, opens_at, course_id, side, lock_override, is_example, created_at)
-    VALUES(@id, @label, @opens_at, @course_id, @side, @lock_override, @is_example, @created_at)`).run(row);
+  db.prepare(`INSERT INTO weeks(id, label, opens_at, course_id, side, lock_override, is_masters, is_example, created_at)
+    VALUES(@id, @label, @opens_at, @course_id, @side, @lock_override, @is_masters, @is_example, @created_at)`).run(row);
   return getWeek(db, row.id);
 }
 
@@ -344,8 +350,9 @@ export function updateWeek(db, id, patch) {
     course_id: patch.courseId || w.course_id,
     side: patch.side || w.side,
     lock_override: patch.lockOverride === undefined ? w.lock_override : patch.lockOverride,
+    is_masters: patch.isMasters === undefined ? w.is_masters : (patch.isMasters ? 1 : 0),
   };
-  db.prepare(`UPDATE weeks SET label=@label, opens_at=@opens_at, course_id=@course_id, side=@side, lock_override=@lock_override WHERE id=@id`).run(next);
+  db.prepare(`UPDATE weeks SET label=@label, opens_at=@opens_at, course_id=@course_id, side=@side, lock_override=@lock_override, is_masters=@is_masters WHERE id=@id`).run(next);
   return getWeek(db, id);
 }
 
@@ -411,7 +418,11 @@ export function playerHandicaps(db, settings) {
   for (const u of users) {
     const startingScores = u.starting_scores ? JSON.parse(u.starting_scores) : [];
     const seed = startingScores
-      .map((r) => (Number.isFinite(Number(r.score)) && Number.isFinite(Number(r.par)) ? Number(r.score) - Number(r.par) : null))
+      .map((r) => {
+        if (!Number.isFinite(Number(r.score))) return null;
+        const par = Number.isFinite(Number(r.par)) ? Number(r.par) : 36;
+        return Number(r.score) - par;
+      })
       .filter((d) => d != null);
     const league = [];
     for (const week of weeks) {
@@ -422,22 +433,25 @@ export function playerHandicaps(db, settings) {
       const gross = entry.holes.reduce((sum, h) => sum + Number(h), 0);
       league.push(gross - week.par);
     }
-    const computed = computeLeagueHandicap([...seed, ...league], settings);
-    const value = effectiveHandicap({
+    const computed = computeLeagueHandicap(league, settings);
+    const derivedStarting = u.starting_handicap != null && Number.isFinite(Number(u.starting_handicap))
+      ? Number(u.starting_handicap)
+      : computeLeagueHandicap(seed, settings);
+    const args = {
       override: u.handicap_override,
       computed,
-      starting: u.starting_handicap,
-    });
+      starting: derivedStarting,
+      leagueRounds: league.length,
+    };
+    const value = effectiveHandicap(args, settings);
     map[u.id] = {
       value,
       computed,
-      starting: u.starting_handicap,
+      starting: derivedStarting,
       override: u.handicap_override,
-      source: u.handicap_override != null ? "override"
-        : computed != null ? "league"
-        : u.starting_handicap != null ? "starting"
-        : "zero",
-      differentials: [...seed, ...league],
+      source: handicapSource(args, settings),
+      leagueRounds: league.length,
+      differentials: league,
       playing: Math.round(value),
     };
   }
@@ -508,16 +522,40 @@ export function publicState(db, now = new Date()) {
   });
 
   const opened = weeks.filter((w) => new Date(w.opensAt) <= now);
+  const weekAwards = {};
+  for (const view of weekViews) {
+    const awarded = awardWeekPoints(
+      view.scorecards.map((c) => ({
+        teamId: c.teamId,
+        name: c.teamName,
+        missed: c.missed,
+        netToPar: c.result?.netToPar,
+        grossToPar: c.result?.grossToPar,
+      })),
+      { double: Boolean(view.isMasters) },
+    );
+    weekAwards[view.id] = Object.fromEntries(awarded.map((a) => [a.teamId, a]));
+    view.scorecards = view.scorecards.map((c) => ({
+      ...c,
+      points: weekAwards[view.id][c.teamId]?.points ?? 0,
+      place: weekAwards[view.id][c.teamId]?.place ?? null,
+      tied: Boolean(weekAwards[view.id][c.teamId]?.tied),
+    }));
+  }
   const standings = rankTeams(
     teams.map((team) => {
       const results = opened.map((week) => {
         const view = weekViews.find((x) => x.id === week.id);
         const card = view.scorecards.find((c) => c.teamId === team.id);
+        const award = weekAwards[week.id]?.[team.id] || {};
         return {
           weekId: week.id,
           missed: !card || card.missed,
           netToPar: card && !card.missed ? card.result.netToPar : null,
           grossToPar: card && !card.missed ? card.result.grossToPar : null,
+          points: award.points ?? 0,
+          place: award.place ?? null,
+          isMasters: Boolean(week.isMasters),
         };
       });
       const total = seasonTotal(results, opened.length, settings);
@@ -538,6 +576,9 @@ export function publicState(db, now = new Date()) {
           missed: r.missed,
           netToPar: r.netToPar,
           grossToPar: r.grossToPar,
+          points: r.points,
+          place: r.place,
+          isMasters: r.isMasters,
           dropped: total.droppedWeekIds.includes(r.weekId),
         })),
       };
@@ -545,12 +586,14 @@ export function publicState(db, now = new Date()) {
   );
 
   return {
-    leagueName: settings.leagueName || "Winter Sim League",
+    leagueName: settings.leagueName || "GBMO Winter Sim League",
     settings: {
       recentRounds: settings.recentRounds,
       bestCount: settings.bestCount,
       allowancePercent: settings.allowancePercent,
+      minLeagueRounds: settings.minLeagueRounds,
       drops: settings.drops,
+      dropStartWeek: settings.dropStartWeek,
       minWeeksCounted: settings.minWeeksCounted,
       entryDays: settings.entryDays,
       timezone: settings.timezone,
@@ -564,6 +607,9 @@ export function publicState(db, now = new Date()) {
         players: c.players,
         result: c.result,
         missed: c.missed,
+        points: c.points,
+        place: c.place,
+        tied: c.tied,
         updatedAt: c.updatedAt,
       })),
     })),

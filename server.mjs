@@ -361,7 +361,7 @@ async function handleApi(req, res, url) {
     if (!user) return;
     const body = await readBody(req);
     const patch = {};
-    for (const key of ["leagueName", "recentRounds", "bestCount", "allowancePercent", "drops", "minWeeksCounted", "entryDays", "timezone"]) {
+    for (const key of ["leagueName", "recentRounds", "bestCount", "allowancePercent", "minLeagueRounds", "drops", "dropStartWeek", "minWeeksCounted", "entryDays", "timezone"]) {
       if (body[key] !== undefined) patch[key] = body[key];
     }
     return send(res, 200, { settings: setSettings(db, patch) });

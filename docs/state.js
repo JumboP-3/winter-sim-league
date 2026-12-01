@@ -1,12 +1,16 @@
 import {
+  DEFAULT_SETTINGS,
   computeLeagueHandicap,
   effectiveHandicap,
+  handicapSource,
   scoreBestBall,
   weekEntryStatus,
   seasonTotal,
   rankTeams,
+  awardWeekPoints,
   nineFromCourse,
   holeParTotal,
+  formatPoints as formatPts,
 } from "./scoring.js";
 
 export function buildPlayerHandicaps(users, weeks, scores, settings) {
@@ -14,7 +18,11 @@ export function buildPlayerHandicaps(users, weeks, scores, settings) {
   for (const u of users) {
     const startingScores = u.startingScores || [];
     const seed = startingScores
-      .map((r) => (Number.isFinite(Number(r.score)) && Number.isFinite(Number(r.par)) ? Number(r.score) - Number(r.par) : null))
+      .map((r) => {
+        if (!Number.isFinite(Number(r.score))) return null;
+        const par = Number.isFinite(Number(r.par)) ? Number(r.par) : 36;
+        return Number(r.score) - par;
+      })
       .filter((d) => d != null);
     const league = [];
     for (const week of weeks) {
@@ -25,19 +33,25 @@ export function buildPlayerHandicaps(users, weeks, scores, settings) {
       const gross = entry.holes.reduce((sum, h) => sum + Number(h), 0);
       league.push(gross - week.par);
     }
-    const computed = computeLeagueHandicap([...seed, ...league], settings);
-    const value = effectiveHandicap({
+    const computed = computeLeagueHandicap(league, settings);
+    const derivedStarting = u.startingHandicap != null && Number.isFinite(Number(u.startingHandicap))
+      ? Number(u.startingHandicap)
+      : computeLeagueHandicap(seed, settings);
+    const args = {
       override: u.handicapOverride,
       computed,
-      starting: u.startingHandicap,
-    });
+      starting: derivedStarting,
+      leagueRounds: league.length,
+    };
+    const value = effectiveHandicap(args, settings);
     map[u.id] = {
       value,
       computed,
-      starting: u.startingHandicap,
+      starting: derivedStarting,
       override: u.handicapOverride,
-      source: u.handicapOverride != null ? "override" : computed != null ? "league" : u.startingHandicap != null ? "starting" : "zero",
-      differentials: [...seed, ...league],
+      source: handicapSource(args, settings),
+      leagueRounds: league.length,
+      differentials: league,
       playing: Math.round(value),
     };
   }
@@ -83,14 +97,7 @@ function scorecardFor(week, team, score, hcps) {
 
 export function buildPublicState({ settings, teams, players, courses, weeks, scores, now = new Date() }) {
   const s = {
-    recentRounds: 5,
-    bestCount: 3,
-    allowancePercent: 100,
-    drops: 3,
-    minWeeksCounted: 1,
-    entryDays: 14,
-    timezone: "America/New_York",
-    leagueName: "Winter Sim League",
+    ...DEFAULT_SETTINGS,
     ...settings,
   };
   const weeksView = weeks.map((w) => {
@@ -104,6 +111,7 @@ export function buildPublicState({ settings, teams, players, courses, weeks, sco
       courseName: course?.name || "",
       side: w.side,
       lockOverride: w.lockOverride ?? null,
+      isMasters: Boolean(w.isMasters),
       isExample: Boolean(w.isExample),
       nine,
       par: holeParTotal(nine),
@@ -132,16 +140,40 @@ export function buildPublicState({ settings, teams, players, courses, weeks, sco
     return { ...week, status, field };
   });
   const opened = weeksView.filter((w) => new Date(w.opensAt) <= now);
+  const weekAwards = {};
+  for (const view of weekViews) {
+    const awarded = awardWeekPoints(
+      (view.field || []).map((c) => ({
+        teamId: c.teamId,
+        name: c.teamName,
+        missed: c.missed,
+        netToPar: c.result?.netToPar,
+        grossToPar: c.result?.grossToPar,
+      })),
+      { double: Boolean(view.isMasters) },
+    );
+    weekAwards[view.id] = Object.fromEntries(awarded.map((a) => [a.teamId, a]));
+    view.field = (view.field || []).map((c) => ({
+      ...c,
+      points: weekAwards[view.id][c.teamId]?.points ?? 0,
+      place: weekAwards[view.id][c.teamId]?.place ?? null,
+      tied: Boolean(weekAwards[view.id][c.teamId]?.tied),
+    }));
+  }
   const standings = rankTeams(
     teamViews.map((team) => {
       const results = opened.map((week) => {
         const view = weekViews.find((x) => x.id === week.id);
         const card = view.field.find((c) => c.teamId === team.id);
+        const award = weekAwards[week.id]?.[team.id] || {};
         return {
           weekId: week.id,
           missed: !card || card.missed,
           netToPar: card && !card.missed ? card.result.netToPar : null,
           grossToPar: card && !card.missed ? card.result.grossToPar : null,
+          points: award.points ?? 0,
+          place: award.place ?? null,
+          isMasters: Boolean(week.isMasters),
         };
       });
       const total = seasonTotal(results, opened.length, s);
@@ -161,18 +193,23 @@ export function buildPublicState({ settings, teams, players, courses, weeks, sco
           missed: r.missed,
           netToPar: r.netToPar,
           grossToPar: r.grossToPar,
+          points: r.points,
+          place: r.place,
+          isMasters: r.isMasters,
           dropped: total.droppedWeekIds.includes(r.weekId),
         })),
       };
     }),
   );
   return {
-    leagueName: s.leagueName || "Winter Sim League",
+    leagueName: s.leagueName || "GBMO Winter Sim League",
     settings: {
       recentRounds: s.recentRounds,
       bestCount: s.bestCount,
       allowancePercent: s.allowancePercent,
+      minLeagueRounds: s.minLeagueRounds,
       drops: s.drops,
+      dropStartWeek: s.dropStartWeek,
       minWeeksCounted: s.minWeeksCounted,
       entryDays: s.entryDays,
       timezone: s.timezone,
@@ -197,6 +234,10 @@ export function formatToPar(n) {
   if (n === 0) return "E";
   if (n > 0) return `+${n}`;
   return String(n);
+}
+
+export function formatPoints(n) {
+  return formatPts(n);
 }
 
 export function formatWhen(iso, tz = "America/New_York") {

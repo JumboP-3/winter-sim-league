@@ -3,12 +3,32 @@
 export const DEFAULT_SETTINGS = {
   recentRounds: 5,
   bestCount: 3,
-  allowancePercent: 100,
+  allowancePercent: 80,
+  minLeagueRounds: 5,
   drops: 3,
+  dropStartWeek: 8,
   minWeeksCounted: 1,
   entryDays: 14,
   timezone: "America/New_York",
+  leagueName: "GBMO Winter Sim League",
 };
+
+/** Official PGA Tour regular-event FedEx Cup points, 1st = 500. */
+export const FEDEX_REGULAR_POINTS = [
+  500, 300, 190, 135, 110, 100, 90, 85, 80, 75,
+  70, 65, 60, 57, 55, 53, 51, 49, 47, 45,
+  43, 41, 39, 37, 35.5, 34, 32.5, 31, 29.5, 28,
+  26.5, 25, 23.5, 22, 21, 20, 19, 18, 17, 16,
+  15, 14, 13, 12, 11, 10.5, 10, 9.5, 9, 8.5,
+  8, 7.5, 7, 6.5, 6, 5.8, 5.6, 5.4, 5.2, 5,
+  4.8, 4.6, 4.4, 4.2, 4, 3.8, 3.6, 3.4, 3.2, 3,
+  2.9, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2, 2.1, 2,
+  1.9, 1.8, 1.7, 1.6, 1.5,
+];
+
+function round1(n) {
+  return Math.round(n * 10) / 10;
+}
 
 /** Strokes a player receives on one hole, given a 9-hole playing handicap. */
 export function strokesOnHole(playingHcp, strokeIndex, strokeIndexes) {
@@ -37,29 +57,62 @@ export function playingHandicap(leagueHcp) {
   return Math.round(Number(leagueHcp));
 }
 
+export function applyAllowance(raw, percent = DEFAULT_SETTINGS.allowancePercent) {
+  if (raw == null || !Number.isFinite(Number(raw))) return null;
+  const pct = Number.isFinite(Number(percent)) ? Number(percent) : DEFAULT_SETTINGS.allowancePercent;
+  return round1(Number(raw) * pct / 100);
+}
+
 /**
  * Differentials: most recent `recentRounds`, then the best (lowest) `bestCount`.
- * League handicap = average of those × allowancePercent / 100, one decimal.
+ * Returns the raw average (no allowance) to one decimal, or null.
  */
 export function computeLeagueHandicap(differentials, settings = DEFAULT_SETTINGS) {
   const recent = (settings.recentRounds ?? DEFAULT_SETTINGS.recentRounds) | 0;
   const best = (settings.bestCount ?? DEFAULT_SETTINGS.bestCount) | 0;
-  const pct = Number(settings.allowancePercent ?? DEFAULT_SETTINGS.allowancePercent);
   const nums = (differentials || []).filter((d) => Number.isFinite(d));
   if (!nums.length || best <= 0) return null;
   const window = nums.slice(-Math.max(recent, 1));
   const used = [...window].sort((a, b) => a - b).slice(0, Math.min(best, window.length));
   const avg = used.reduce((s, n) => s + n, 0) / used.length;
-  const raw = avg * (Number.isFinite(pct) ? pct : 100) / 100;
-  return Math.round(raw * 10) / 10;
+  return round1(avg);
 }
 
-/** Effective handicap: commissioner override, else computed, else starting. */
-export function effectiveHandicap({ override, computed, starting }) {
-  if (override != null && Number.isFinite(Number(override))) return Number(override);
-  if (computed != null && Number.isFinite(Number(computed))) return computed;
-  if (starting != null && Number.isFinite(Number(starting))) return Number(starting);
-  return 0;
+/**
+ * Effective 9-hole handicap after the 80% (or settings) allowance.
+ * Commissioner override wins, then the sign-up/starting handicap until
+ * `minLeagueRounds` league nines are posted, then the computed league handicap.
+ * The allowance is applied to whichever source is used, including an override.
+ */
+export function effectiveHandicap(
+  { override, computed, starting, leagueRounds = 0 } = {},
+  settings = DEFAULT_SETTINGS,
+) {
+  const minRounds = settings.minLeagueRounds ?? DEFAULT_SETTINGS.minLeagueRounds;
+  const pct = settings.allowancePercent ?? DEFAULT_SETTINGS.allowancePercent;
+  let raw = null;
+  if (override != null && Number.isFinite(Number(override))) {
+    raw = Number(override);
+  } else if ((leagueRounds | 0) >= (minRounds | 0) && computed != null && Number.isFinite(Number(computed))) {
+    raw = Number(computed);
+  } else if (starting != null && Number.isFinite(Number(starting))) {
+    raw = Number(starting);
+  } else if (computed != null && Number.isFinite(Number(computed))) {
+    raw = Number(computed);
+  } else {
+    return 0;
+  }
+  const allowed = applyAllowance(raw, pct);
+  return allowed == null ? 0 : allowed;
+}
+
+export function handicapSource({ override, computed, starting, leagueRounds = 0 }, settings = DEFAULT_SETTINGS) {
+  const minRounds = settings.minLeagueRounds ?? DEFAULT_SETTINGS.minLeagueRounds;
+  if (override != null && Number.isFinite(Number(override))) return "override";
+  if ((leagueRounds | 0) >= (minRounds | 0) && computed != null && Number.isFinite(Number(computed))) return "league";
+  if (starting != null && Number.isFinite(Number(starting))) return "starting";
+  if (computed != null && Number.isFinite(Number(computed))) return "league";
+  return "zero";
 }
 
 /**
@@ -161,49 +214,117 @@ export function weekEntryStatus(week, now = new Date(), entryDays = 14) {
   return { open: true, locked: false, reason: "in-window", opensAt: week.opensAt, deadline: deadline.toISOString() };
 }
 
-/**
- * Drop the worst (highest net-to-par) weeks, up to `drops`, but always keep
- * at least `minWeeksCounted` opened weeks in the total once any have opened.
- * A missed week is treated as worse than any posted score (netToPar = +99).
- */
+/** Kept for older tests and display of unfinished cards; misses are 0 points. */
 export const MISS_TO_PAR = 99;
 
-export function effectiveDrops(openedWeeks, drops = 3, minWeeksCounted = 1) {
+/**
+ * Drops stay at 0 until `dropStartWeek` weeks have opened, then the full
+ * drop count applies (capped at the number of opened weeks).
+ */
+export function effectiveDrops(openedWeeks, settings = DEFAULT_SETTINGS) {
   const n = openedWeeks | 0;
-  const d = drops | 0;
-  const keep = Math.max(0, minWeeksCounted | 0);
-  if (n <= 0 || d <= 0) return 0;
-  return Math.min(d, Math.max(0, n - keep));
+  const d = (settings && typeof settings === "object" ? settings.drops : settings) ?? DEFAULT_SETTINGS.drops;
+  const start = (settings && typeof settings === "object"
+    ? (settings.dropStartWeek ?? DEFAULT_SETTINGS.dropStartWeek)
+    : arguments[2]) ?? DEFAULT_SETTINGS.dropStartWeek;
+  if (n <= 0 || d <= 0 || n < (start | 0)) return 0;
+  return Math.min(d | 0, n);
+}
+
+export function pointsForPlace(place, { double = false } = {}) {
+  const i = (place | 0) - 1;
+  if (i < 0 || i >= FEDEX_REGULAR_POINTS.length) return 0;
+  const pts = FEDEX_REGULAR_POINTS[i];
+  return double ? round1(pts * 2) : pts;
 }
 
 /**
- * results: [{ weekId, netToPar, grossToPar, missed }]
- * openedWeeks: number of weeks that have opened (including misses).
+ * Award FedEx-style points by finish among teams that posted a complete card.
+ * Ties split the average of the points for the tied places. Missed weeks get 0.
+ * `double` is used for The Masters (final week).
  */
-export function seasonTotal(results, openedWeeks, settings = DEFAULT_SETTINGS) {
-  const drops = effectiveDrops(
-    openedWeeks,
-    settings.drops ?? DEFAULT_SETTINGS.drops,
-    settings.minWeeksCounted ?? DEFAULT_SETTINGS.minWeeksCounted,
-  );
+export function awardWeekPoints(results, { double = false } = {}) {
   const rows = (results || []).map((r) => ({
     ...r,
     missed: Boolean(r.missed || r.netToPar == null),
-    netToPar: r.missed || r.netToPar == null ? MISS_TO_PAR : Number(r.netToPar),
-    grossToPar: r.missed || r.grossToPar == null ? MISS_TO_PAR : Number(r.grossToPar),
+  }));
+  const posted = rows
+    .filter((r) => !r.missed)
+    .sort((a, b) => {
+      if (a.netToPar !== b.netToPar) return a.netToPar - b.netToPar;
+      const ga = a.grossToPar ?? 0;
+      const gb = b.grossToPar ?? 0;
+      if (ga !== gb) return ga - gb;
+      return String(a.name || a.teamId || "").localeCompare(String(b.name || b.teamId || ""));
+    });
+
+  const awards = new Map();
+  let i = 0;
+  while (i < posted.length) {
+    let j = i + 1;
+    while (j < posted.length && sameFinish(posted[i], posted[j])) j += 1;
+    const startPlace = i + 1;
+    const endPlace = j;
+    let sum = 0;
+    for (let p = startPlace; p <= endPlace; p += 1) sum += pointsForPlace(p, { double });
+    const share = round1(sum / (endPlace - startPlace + 1));
+    const tied = endPlace > startPlace;
+    for (let k = i; k < j; k += 1) {
+      awards.set(keyOf(posted[k]), {
+        teamId: posted[k].teamId,
+        place: startPlace,
+        tied,
+        points: share,
+      });
+    }
+    i = j;
+  }
+
+  return rows.map((r) => {
+    const awarded = awards.get(keyOf(r));
+    if (r.missed || !awarded) {
+      return { teamId: r.teamId, missed: true, place: null, tied: false, points: 0, netToPar: r.netToPar ?? null, grossToPar: r.grossToPar ?? null };
+    }
+    return { ...r, missed: false, place: awarded.place, tied: awarded.tied, points: awarded.points };
+  });
+}
+
+function keyOf(r) {
+  return r.teamId != null ? String(r.teamId) : String(r.name || "");
+}
+
+function sameFinish(a, b) {
+  return a.netToPar === b.netToPar && (a.grossToPar ?? 0) === (b.grossToPar ?? 0);
+}
+
+/**
+ * results: [{ weekId, points, netToPar, grossToPar, missed }]
+ * Lowest point weeks are dropped once drops kick in. A missed week is 0 points.
+ */
+export function seasonTotal(results, openedWeeks, settings = DEFAULT_SETTINGS) {
+  const drops = effectiveDrops(openedWeeks, settings);
+  const rows = (results || []).map((r) => ({
+    ...r,
+    missed: Boolean(r.missed || r.points == null && r.netToPar == null),
+    points: r.missed || r.points == null ? 0 : Number(r.points),
+    netToPar: r.missed || r.netToPar == null ? 0 : Number(r.netToPar),
+    grossToPar: r.missed || r.grossToPar == null ? 0 : Number(r.grossToPar),
   }));
   const worstFirst = [...rows].sort((a, b) => {
+    if (a.points !== b.points) return a.points - b.points;
     if (a.missed !== b.missed) return a.missed ? -1 : 1;
-    return b.netToPar - a.netToPar || b.grossToPar - a.grossToPar;
+    return b.netToPar - a.netToPar;
   });
   const droppedIds = new Set(worstFirst.slice(0, drops).map((r) => r.weekId));
   const counted = rows.filter((r) => !droppedIds.has(r.weekId));
+  const points = round1(counted.reduce((s, r) => s + r.points, 0));
   const net = counted.reduce((s, r) => s + r.netToPar, 0);
   const gross = counted.reduce((s, r) => s + r.grossToPar, 0);
   return {
     drops,
     droppedWeekIds: [...droppedIds],
     countedWeekIds: counted.map((r) => r.weekId),
+    points,
     netToPar: net,
     grossToPar: gross,
     weeksCounted: counted.length,
@@ -213,6 +334,9 @@ export function seasonTotal(results, openedWeeks, settings = DEFAULT_SETTINGS) {
 
 export function rankTeams(teamTotals) {
   return [...teamTotals].sort((a, b) => {
+    const pa = Number(a.points) || 0;
+    const pb = Number(b.points) || 0;
+    if (pa !== pb) return pb - pa;
     if (a.netToPar !== b.netToPar) return a.netToPar - b.netToPar;
     if (a.grossToPar !== b.grossToPar) return a.grossToPar - b.grossToPar;
     return String(a.name || "").localeCompare(String(b.name || ""));
@@ -224,6 +348,12 @@ export function formatToPar(n) {
   if (n === 0) return "E";
   if (n > 0) return `+${n}`;
   return String(n);
+}
+
+export function formatPoints(n) {
+  if (n == null || !Number.isFinite(n)) return "—";
+  const r = round1(n);
+  return Number.isInteger(r) ? String(r) : r.toFixed(1);
 }
 
 export function nineFromCourse(course, side) {

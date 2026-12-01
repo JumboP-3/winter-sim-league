@@ -99,6 +99,7 @@ function supabaseApi(config) {
         courseId: w.course_id,
         side: w.side,
         lockOverride: w.lock_override,
+        isMasters: Boolean(w.is_masters ?? w.isMasters),
         isExample: w.is_example,
       })),
       scores: (scoresRes.data || []).map((s) => ({

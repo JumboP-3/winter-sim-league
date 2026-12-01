@@ -139,11 +139,13 @@ export async function seedExampleData(db, { force = false } = {}) {
   });
 
   setSettings(db, {
-    leagueName: "Winter Sim League",
+    leagueName: "GBMO Winter Sim League",
     recentRounds: 5,
     bestCount: 3,
-    allowancePercent: 100,
+    allowancePercent: 80,
+    minLeagueRounds: 5,
     drops: 3,
+    dropStartWeek: 8,
     minWeeksCounted: 1,
     entryDays: 14,
     timezone: "America/New_York",
