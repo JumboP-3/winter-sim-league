@@ -1,6 +1,6 @@
-import { createApi, isConfigured, usesSupabase } from "./api.js?v=01e4602-20261201T180706Z";
-import { formatToPar, formatWhen, formatWhenTime, formatPoints } from "./state.js?v=01e4602-20261201T180706Z";
-import { playingHandicap, strokesOnHole, scoreEditStatus } from "./scoring.js?v=01e4602-20261201T180706Z";
+import { createApi, isConfigured, usesSupabase } from "./api.js?v=9dec2e1-20261201T181458Z";
+import { formatToPar, formatWhen, formatWhenTime, formatPoints } from "./state.js?v=9dec2e1-20261201T181458Z";
+import { playingHandicap, strokesOnHole, scoreEditStatus } from "./scoring.js?v=9dec2e1-20261201T181458Z";
 
 const config = window.LEAGUE_CONFIG || {};
 const api = createApi(config);
@@ -490,23 +490,24 @@ function strokeLegend(p1, p2) {
   return `<p class="stroke-legend">Asterisks next to par are handicap strokes (* one, ** two): ${names.join(" · ")}.</p>`;
 }
 
-function parStrokeCell(week, hole, p1, p2) {
+function strokeSlot(player, slot, week, hole) {
   const all = week.nine || [];
   const sis = all.map((h) => h.si);
-  const holeCount = all.length;
-  const marks = [];
-  const labels = [];
-  [[p1, 1], [p2, 2]].forEach(([player, slot]) => {
-    if (!player) return;
-    const n = strokesOnHole(weekPlayingHcp(player, holeCount), hole.si, sis);
-    if (!Number.isFinite(n) || n <= 0) return;
-    const stars = "*".repeat(Math.min(Math.round(n), 4));
-    const label = n === 1 ? `${player.name}: 1 stroke` : `${player.name}: ${n} strokes`;
-    labels.push(label);
-    marks.push(`<span class="stroke-mark stroke-p${slot}" title="${esc(label)}" aria-label="${esc(label)}">${stars}</span>`);
-  });
-  const title = labels.join("; ");
-  return `<td class="num hole-c par-cell"><span class="par-num">${hole.par ?? ""}</span>${marks.length ? `<span class="stroke-marks"${title ? ` title="${esc(title)}"` : ""}>${marks.join("")}</span>` : ""}</td>`;
+  let stars = "";
+  let label = "";
+  if (player) {
+    const n = strokesOnHole(weekPlayingHcp(player, all.length), hole.si, sis);
+    if (Number.isFinite(n) && n > 0) {
+      stars = "*".repeat(Math.min(Math.round(n), 4));
+      label = n === 1 ? `${player.name}: 1 stroke` : `${player.name}: ${n} strokes`;
+    }
+  }
+  const tip = label ? ` title="${esc(label)}" aria-label="${esc(label)}"` : ` aria-hidden="true"`;
+  return `<span class="stroke-slot stroke-p${slot}"${tip}>${stars}</span>`;
+}
+
+function parStrokeCell(week, hole, p1, p2) {
+  return `<div class="hole-c par-cell"><span class="par-stack">${strokeSlot(p1, 1, week, hole)}<span class="par-num">${hole.par ?? ""}</span>${strokeSlot(p2, 2, week, hole)}</span></div>`;
 }
 
 function scoreTable(week, card, editable) {
@@ -525,44 +526,40 @@ function scoreTableBlock(week, card, editable, holes, offset, heading) {
   const p2 = card.players?.[1];
   const res = card.result || { holes: (week.nine || []).map(() => ({})) };
   const cell = (player, i) => {
-    if (!player) return `<td class="hole-c"></td>`;
+    if (!player) return `<div class="hole-c"></div>`;
     const val = player.holes?.[i] ?? "";
-    if (!editable) return `<td class="num hole-c">${val === "" || val == null ? "—" : esc(val)}</td>`;
-    return `<td class="hole-c"><input inputmode="numeric" data-player="${player.id}" data-hole="${i}" value="${esc(val)}" /></td>`;
+    if (!editable) return `<div class="hole-c">${val === "" || val == null ? "—" : esc(val)}</div>`;
+    return `<div class="hole-c"><input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-player="${player.id}" data-hole="${i}" value="${esc(val)}" /></div>`;
   };
   const sliceRes = (res.holes || []).slice(offset, offset + holes.length);
   const hasYards = holes.some((h) => h.yards != null);
   const nineYards = holes.reduce((s, h) => s + (Number(h.yards) || 0), 0) || null;
   const ninePar = holes.reduce((s, h) => s + (Number(h.par) || 0), 0);
-  const extra = heading ? "" : `<col class="score-topar-col" />`;
+  const ends = heading ? 1 : 2;
+  const endHeads = heading
+    ? `<div class="score-end-c" role="columnheader">Total</div>`
+    : `<div class="score-end-c" role="columnheader">Total</div><div class="score-end-c" role="columnheader">To par</div>`;
+  const endPad = heading ? `<div class="score-end-c"></div>` : `<div class="score-end-c"></div><div class="score-end-c"></div>`;
+  const endTotal = (value) => heading
+    ? `<div class="score-end-c">${value}</div>`
+    : `<div class="score-end-c">${value}</div><div class="score-end-c"></div>`;
   return `
     ${heading ? `<h3 class="score-nine-h">${esc(heading)}</h3>` : ""}
     <div class="score-grid">
-      <table class="sheet">
-        <colgroup>
-          <col class="score-label-col" />
-          ${holes.map(() => `<col class="score-hole-col" />`).join("")}
-          <col class="score-total-col" />
-          ${extra}
-        </colgroup>
-        <thead>
-          <tr>
-            <th class="score-label-c"></th>
-            ${holes.map((h) => `<th class="num hole-h">${h.number ?? ""}</th>`).join("")}
-            <th class="num score-end-c">Total</th>
-            ${heading ? "" : `<th class="num score-end-c">To par</th>`}
-          </tr>
-        </thead>
-        <tbody>
-          ${hasYards ? `<tr class="meta-row"><td class="score-label-c">Yards</td>${holes.map((h) => `<td class="num hole-c">${h.yards ?? "—"}</td>`).join("")}<td class="num score-end-c">${nineYards ?? "—"}</td>${heading ? "" : `<td class="score-end-c"></td>`}</tr>` : ""}
-          <tr class="meta-row"><td class="score-label-c">Par</td>${holes.map((h) => parStrokeCell(week, h, p1, p2)).join("")}<td class="num score-end-c">${ninePar}</td>${heading ? "" : `<td class="score-end-c"></td>`}</tr>
-          <tr class="meta-row"><td class="score-label-c">SI</td>${holes.map((h) => `<td class="num hole-c">${h.si ?? ""}</td>`).join("")}<td class="score-end-c"></td>${heading ? "" : `<td class="score-end-c"></td>`}</tr>
-          ${p1 ? `<tr><td class="score-label-c">${playerTone(p1, 1)} <span class="muted">Hcp ${p1.playing ?? p1.handicap ?? ""}</span></td>${holes.map((_, i) => cell(p1, offset + i)).join("")}<td class="num score-end-c"></td>${heading ? "" : `<td class="score-end-c"></td>`}</tr>` : ""}
-          ${p2 ? `<tr><td class="score-label-c">${playerTone(p2, 2)} <span class="muted">Hcp ${p2.playing ?? p2.handicap ?? ""}</span></td>${holes.map((_, i) => cell(p2, offset + i)).join("")}<td class="num score-end-c"></td>${heading ? "" : `<td class="score-end-c"></td>`}</tr>` : ""}
-          <tr class="team-row"><td class="score-label-c">Team gross</td>${sliceRes.map((h) => `<td class="num hole-c">${h.teamGross ?? "—"}</td>`).join("")}<td class="num score-end-c">${heading ? "—" : (card.result?.teamGross ?? "—")}</td>${heading ? "" : `<td class="num score-end-c ${parClass(card.result?.grossToPar)}">${esc(formatToPar(card.result?.grossToPar))}</td>`}</tr>
-          <tr class="team-row"><td class="score-label-c">Team net</td>${sliceRes.map((h) => `<td class="num hole-c">${h.teamNet ?? "—"}</td>`).join("")}<td class="num score-end-c">${heading ? "—" : (card.result?.teamNet ?? "—")}</td>${heading ? "" : `<td class="num score-end-c ${parClass(card.result?.netToPar)}">${esc(formatToPar(card.result?.netToPar))}</td>`}</tr>
-        </tbody>
-      </table>
+      <div class="score-sheet" role="table" style="--holes:${holes.length};--ends:${ends}">
+        <div class="score-row" role="row">
+          <div class="score-label-c" role="columnheader"></div>
+          ${holes.map((h) => `<div class="hole-h" role="columnheader">${h.number ?? ""}</div>`).join("")}
+          ${endHeads}
+        </div>
+        ${hasYards ? `<div class="score-row meta-row" role="row"><div class="score-label-c">Yards</div>${holes.map((h) => `<div class="hole-c">${h.yards ?? "—"}</div>`).join("")}${endTotal(nineYards ?? "—")}</div>` : ""}
+        <div class="score-row meta-row" role="row"><div class="score-label-c">Par</div>${holes.map((h) => parStrokeCell(week, h, p1, p2)).join("")}${endTotal(ninePar)}</div>
+        <div class="score-row meta-row" role="row"><div class="score-label-c">SI</div>${holes.map((h) => `<div class="hole-c">${h.si ?? ""}</div>`).join("")}${endPad}</div>
+        ${p1 ? `<div class="score-row" role="row"><div class="score-label-c">${playerTone(p1, 1)} <span class="muted">Hcp ${p1.playing ?? p1.handicap ?? ""}</span></div>${holes.map((_, i) => cell(p1, offset + i)).join("")}${endPad}</div>` : ""}
+        ${p2 ? `<div class="score-row" role="row"><div class="score-label-c">${playerTone(p2, 2)} <span class="muted">Hcp ${p2.playing ?? p2.handicap ?? ""}</span></div>${holes.map((_, i) => cell(p2, offset + i)).join("")}${endPad}</div>` : ""}
+        <div class="score-row team-row" role="row"><div class="score-label-c">Team gross</div>${sliceRes.map((h) => `<div class="hole-c">${h.teamGross ?? "—"}</div>`).join("")}${heading ? `<div class="score-end-c">—</div>` : `<div class="score-end-c">${card.result?.teamGross ?? "—"}</div><div class="score-end-c ${parClass(card.result?.grossToPar)}">${esc(formatToPar(card.result?.grossToPar))}</div>`}</div>
+        <div class="score-row team-row" role="row"><div class="score-label-c">Team net</div>${sliceRes.map((h) => `<div class="hole-c">${h.teamNet ?? "—"}</div>`).join("")}${heading ? `<div class="score-end-c">—</div>` : `<div class="score-end-c">${card.result?.teamNet ?? "—"}</div><div class="score-end-c ${parClass(card.result?.netToPar)}">${esc(formatToPar(card.result?.netToPar))}</div>`}</div>
+      </div>
     </div>
   `;
 }
