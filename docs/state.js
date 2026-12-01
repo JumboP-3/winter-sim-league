@@ -17,7 +17,7 @@ import {
   teeYardTotal,
   cardDifferentials,
   formatPoints as formatPts,
-} from "./scoring.js?v=9dec2e1-20261201T181458Z";
+} from "./scoring.js?v=2d44290-20261201T181755Z";
 
 export function buildPlayerHandicaps(users, weeks, scores, settings) {
   const map = {};

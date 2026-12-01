@@ -1,6 +1,6 @@
-import { createApi, isConfigured, usesSupabase } from "./api.js?v=9dec2e1-20261201T181458Z";
-import { formatToPar, formatWhen, formatWhenTime, formatPoints } from "./state.js?v=9dec2e1-20261201T181458Z";
-import { playingHandicap, strokesOnHole, scoreEditStatus } from "./scoring.js?v=9dec2e1-20261201T181458Z";
+import { createApi, isConfigured, usesSupabase } from "./api.js?v=2d44290-20261201T181755Z";
+import { formatToPar, formatWhen, formatWhenTime, formatPoints } from "./state.js?v=2d44290-20261201T181755Z";
+import { playingHandicap, strokesOnHole, scoreEditStatus } from "./scoring.js?v=2d44290-20261201T181755Z";
 
 const config = window.LEAGUE_CONFIG || {};
 const api = createApi(config);
@@ -555,8 +555,8 @@ function scoreTableBlock(week, card, editable, holes, offset, heading) {
         ${hasYards ? `<div class="score-row meta-row" role="row"><div class="score-label-c">Yards</div>${holes.map((h) => `<div class="hole-c">${h.yards ?? "—"}</div>`).join("")}${endTotal(nineYards ?? "—")}</div>` : ""}
         <div class="score-row meta-row" role="row"><div class="score-label-c">Par</div>${holes.map((h) => parStrokeCell(week, h, p1, p2)).join("")}${endTotal(ninePar)}</div>
         <div class="score-row meta-row" role="row"><div class="score-label-c">SI</div>${holes.map((h) => `<div class="hole-c">${h.si ?? ""}</div>`).join("")}${endPad}</div>
-        ${p1 ? `<div class="score-row" role="row"><div class="score-label-c">${playerTone(p1, 1)} <span class="muted">Hcp ${p1.playing ?? p1.handicap ?? ""}</span></div>${holes.map((_, i) => cell(p1, offset + i)).join("")}${endPad}</div>` : ""}
-        ${p2 ? `<div class="score-row" role="row"><div class="score-label-c">${playerTone(p2, 2)} <span class="muted">Hcp ${p2.playing ?? p2.handicap ?? ""}</span></div>${holes.map((_, i) => cell(p2, offset + i)).join("")}${endPad}</div>` : ""}
+        ${p1 ? `<div class="score-row" role="row"><div class="score-label-c">${playerTone(p1, 1)}<span class="muted player-hcp">Hcp ${p1.playing ?? p1.handicap ?? ""}</span></div>${holes.map((_, i) => cell(p1, offset + i)).join("")}${endPad}</div>` : ""}
+        ${p2 ? `<div class="score-row" role="row"><div class="score-label-c">${playerTone(p2, 2)}<span class="muted player-hcp">Hcp ${p2.playing ?? p2.handicap ?? ""}</span></div>${holes.map((_, i) => cell(p2, offset + i)).join("")}${endPad}</div>` : ""}
         <div class="score-row team-row" role="row"><div class="score-label-c">Team gross</div>${sliceRes.map((h) => `<div class="hole-c">${h.teamGross ?? "—"}</div>`).join("")}${heading ? `<div class="score-end-c">—</div>` : `<div class="score-end-c">${card.result?.teamGross ?? "—"}</div><div class="score-end-c ${parClass(card.result?.grossToPar)}">${esc(formatToPar(card.result?.grossToPar))}</div>`}</div>
         <div class="score-row team-row" role="row"><div class="score-label-c">Team net</div>${sliceRes.map((h) => `<div class="hole-c">${h.teamNet ?? "—"}</div>`).join("")}${heading ? `<div class="score-end-c">—</div>` : `<div class="score-end-c">${card.result?.teamNet ?? "—"}</div><div class="score-end-c ${parClass(card.result?.netToPar)}">${esc(formatToPar(card.result?.netToPar))}</div>`}</div>
       </div>

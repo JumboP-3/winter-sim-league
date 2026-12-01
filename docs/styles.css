@@ -308,16 +308,18 @@ table.sheet .rank { font-family: var(--serif); font-weight: 700; font-size: 18px
   text-align: center;
 }
 .score-row > .score-label-c {
-  display: block;
+  display: flex;
   justify-content: flex-start;
+  align-items: center;
+  gap: 0.4em;
   text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  line-height: 2.25rem;
   padding-left: 6px;
   padding-right: 8px;
 }
+.score-label-c .player-hcp { flex: 0 0 auto; }
 .score-row > .hole-h {
   text-transform: uppercase;
   color: var(--muted);

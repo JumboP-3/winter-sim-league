@@ -1,4 +1,4 @@
-import { buildPublicState, buildPlayerHandicaps } from "./state.js?v=9dec2e1-20261201T181458Z";
+import { buildPublicState, buildPlayerHandicaps } from "./state.js?v=2d44290-20261201T181755Z";
 
 export function usernameEmail(username) {
   return `${String(username || "").trim().toLowerCase()}@users.invalid`;
