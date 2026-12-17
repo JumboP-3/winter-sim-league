@@ -1,7 +1,29 @@
-import { buildPublicState, buildPlayerHandicaps } from "./state.js?v=2d44290-20261201T181755Z";
+import { buildPublicState, buildPlayerHandicaps } from "./state.js?v=714b404-20261217T222533Z";
 
 export function usernameEmail(username) {
   return `${String(username || "").trim().toLowerCase()}@users.invalid`;
+}
+
+/** Turn raw Supabase Auth / database signup errors into plain messages. */
+export function friendlyAuthError(error) {
+  const msg = String(error?.message || error || "");
+  const code = String(error?.code || error?.error_code || "");
+  if (code === "user_already_exists" || /already registered|already exists/i.test(msg)) {
+    return "That username is already taken. Sign in, or pick another username.";
+  }
+  if (code === "weak_password" || /password should be/i.test(msg)) {
+    return "Password must be at least 8 characters.";
+  }
+  if (/profiles_username_format/i.test(msg)) {
+    return "Choose a username of 3 to 24 characters, starting with a letter. Letters, numbers, hyphens, and underscores only.";
+  }
+  if (error?.status === 429 || code === "over_request_rate_limit" || /rate limit/i.test(msg)) {
+    return "Too many sign-ups from this network right now. Wait a few minutes and try again.";
+  }
+  if (/database error saving new user/i.test(msg)) {
+    return "Could not create that account. Check the username and try again.";
+  }
+  return msg || "Sign-up failed.";
 }
 
 export function isConfigured(config) {
@@ -200,7 +222,7 @@ function supabaseApi(config) {
           },
         },
       });
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(friendlyAuthError(error));
       if (!data.session) {
         throw new Error("Account created, but sign-in did not finish. Ask the commissioner to turn off Confirm email in Supabase Authentication → Providers → Email.");
       }

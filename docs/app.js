@@ -1,6 +1,6 @@
-import { createApi, isConfigured, usesSupabase } from "./api.js?v=2d44290-20261201T181755Z";
-import { formatToPar, formatWhen, formatWhenTime, formatPoints } from "./state.js?v=2d44290-20261201T181755Z";
-import { playingHandicap, strokesOnHole, scoreEditStatus } from "./scoring.js?v=2d44290-20261201T181755Z";
+import { createApi, isConfigured, usesSupabase } from "./api.js?v=714b404-20261217T222533Z";
+import { formatToPar, formatWhen, formatWhenTime, formatPoints } from "./state.js?v=714b404-20261217T222533Z";
+import { playingHandicap, strokesOnHole, scoreEditStatus } from "./scoring.js?v=714b404-20261217T222533Z";
 
 const config = window.LEAGUE_CONFIG || {};
 const api = createApi(config);
@@ -784,11 +784,24 @@ function renderAuth(mode) {
   });
 }
 
+/** Mirrors the database rule: 3-24 characters, starts with a letter, letters/numbers/hyphen/underscore. */
+function usernameSignupProblem(username) {
+  const u = String(username || "").trim();
+  if (!u) return "Choose a username.";
+  if (!/^[a-zA-Z][a-zA-Z0-9_-]{2,23}$/.test(u)) {
+    return "Choose a username of 3 to 24 characters, starting with a letter. Letters, numbers, hyphens, and underscores only.";
+  }
+  return "";
+}
+
 async function submitAuth(signup) {
   try {
     const username = document.getElementById("f-username").value.trim();
     const password = document.getElementById("f-password")?.value || "";
     if (signup) {
+      const usernameProblem = usernameSignupProblem(username);
+      if (usernameProblem) throw new Error(usernameProblem);
+      if (password.length < 8) throw new Error("Password must be at least 8 characters.");
       const keep = document.getElementById("f-keep-hcp")?.value;
       if (keep !== "yes" && keep !== "no") throw new Error("Please say whether you keep a handicap.");
       let startingHandicap = null;

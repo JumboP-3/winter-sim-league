@@ -417,6 +417,7 @@ table.sheet .rank { font-family: var(--serif); font-weight: 700; font-size: 18px
 .foot .credits-link a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .credits-list { margin: 0; padding-left: 1.15em; }
 .credits-list li { margin: 0 0 12px; }
+.credits-list a { overflow-wrap: anywhere; word-break: break-word; }
 .drops-note { margin: 0 0 14px; }
 th.drop-start { box-shadow: inset 0 -3px 0 var(--red); }
 #app, .schedule-grid, .schedule-card, .panel { min-width: 0; max-width: 100%; }
